@@ -146,10 +146,10 @@ export function ListaDeArquivos({
             <span className="mr-1 w-full text-center text-xs font-bold text-brand-gray-600 sm:w-auto">
               {selecionados.size} selecionado{selecionados.size > 1 ? "s" : ""}
             </span>
-            <button type="button" onClick={() => setModal("mover")} className="oc-button oc-button-dark text-xs">
+            <button type="button" onClick={() => setModal("mover")} className="oc-button oc-button-dark !w-auto px-4 text-xs">
               Mover
             </button>
-            <button type="button" onClick={() => setModal("copiar")} className="oc-button oc-button-dark text-xs">
+            <button type="button" onClick={() => setModal("copiar")} className="oc-button oc-button-dark !w-auto px-4 text-xs">
               Copiar
             </button>
             {unico && (
@@ -159,15 +159,15 @@ export function ListaDeArquivos({
                   setNovoNome(unico.nome);
                   setModal("renomear");
                 }}
-                className="oc-button oc-button-soft text-xs"
+                className="oc-button oc-button-soft !w-auto px-4 text-xs"
               >
                 Renomear
               </button>
             )}
-            <button type="button" onClick={() => setModal("excluir")} className="oc-button oc-button-soft text-xs text-brand-red">
+            <button type="button" onClick={() => setModal("excluir")} className="oc-button oc-button-soft !w-auto px-4 text-xs text-brand-red">
               Excluir
             </button>
-            <button type="button" onClick={() => setSelecionados(new Set())} className="oc-button oc-button-soft text-xs">
+            <button type="button" onClick={() => setSelecionados(new Set())} className="oc-button oc-button-soft !w-auto px-4 text-xs">
               Limpar
             </button>
           </div>

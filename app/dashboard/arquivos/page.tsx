@@ -323,12 +323,12 @@ export default async function ArquivosPage({ searchParams }: { searchParams: Pro
             </div>
           ))}
 
-        <form action="/dashboard/arquivos" className="flex gap-2">
+        <form action="/dashboard/arquivos" className="flex flex-col gap-2 sm:flex-row">
           <input
             name="q"
             defaultValue={q}
             placeholder="Buscar: matrícula, alvará, certidão..."
-            className="min-w-0 flex-1 rounded-brand-sm border border-black/10 bg-white px-3 py-2.5 text-sm font-medium text-brand-black"
+            className="w-full min-w-0 rounded-brand-sm border border-black/10 bg-white px-3 py-2.5 text-sm font-medium text-brand-black sm:flex-1"
           />
           <button type="submit" className="oc-button oc-button-dark text-xs">
             Buscar
