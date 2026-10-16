@@ -59,3 +59,15 @@ export function pareceConsultaDeVencimentos(texto: string): boolean {
   if (t.length < 8) return false;
   return /\b(documentos?|certidoes|certidao|arquivos?|alvaras?|licencas?)\b/.test(t) && /\b(vencendo|vencer|vencem|vence|vencidos?|vencidas?|a vencer|validade)\b/.test(t);
 }
+
+/**
+ * Frase que comeca como um pedido ("manda ...", "cade ...", "preciso do ..."), mesmo sem
+ * dizer que tipo de documento e. Usada pra tentar achar o arquivo; se nada bater, a
+ * mensagem segue pro fluxo normal (menu). Pedidos de conta/nota ficam de fora.
+ */
+export function pareceInicioDePedido(texto: string): boolean {
+  const t = semAcento(texto.trim());
+  if (t.length < 8) return false;
+  if (PALAVRAS_DE_CONTA.test(t) && !/\barquivo\b/.test(t)) return false;
+  return VERBOS_DE_PEDIDO.test(t);
+}

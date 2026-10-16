@@ -27,7 +27,7 @@ const PALAVRAS_VAZIAS = new Set([
   "onde", "esta", "ta", "fica", "preciso", "quero", "ver", "pega", "busca", "procura", "traz", "abre",
   "o", "a", "os", "as", "um", "uma", "do", "da", "dos", "das", "de", "no", "na", "nos", "nas", "pra", "para",
   "por", "favor", "esse", "essa", "aquele", "aquela", "meu", "minha", "arquivo", "arquivos", "documento",
-  "documentos", "pdf", "ai", "aqui", "agora", "e", "que", "com", "em",
+  "documentos", "pdf", "ai", "aqui", "agora", "e", "que", "com", "em", "tem", "tudo", "sobre", "algo", "alguma", "qual", "quais", "ele", "ela",
 ]);
 
 export function palavrasDoPedido(pedido: string): string[] {
@@ -36,12 +36,31 @@ export function palavrasDoPedido(pedido: string): string[] {
     .filter((p) => p.length >= 1 && !PALAVRAS_VAZIAS.has(p));
 }
 
-function contem(haystack: string, palavra: string): boolean {
-  if (/^\d+$/.test(palavra)) return new RegExp(`(^|[^0-9])${palavra}([^0-9]|$)`).test(haystack);
-  if (haystack.includes(palavra)) return true;
+/** Os dois textos diferem em no maximo uma letra (trocada, faltando ou sobrando)? */
+export function diferemEmUmaLetra(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : b.slice(i + 1) === a.slice(i);
+}
+
+type Campo = { texto: string; palavras: string[] };
+
+function campoDe(texto: string): Campo {
+  const t = normalizar(texto);
+  return { texto: t, palavras: t.split(/[^a-z0-9]+/).filter(Boolean) };
+}
+
+function contem(campo: Campo, palavra: string): boolean {
+  if (/^\d+$/.test(palavra)) return campo.palavras.includes(palavra);
+  if (campo.texto.includes(palavra)) return true;
   // plural/singular: "certidoes" x "certidao", "licencas" x "licenca"
-  if (palavra.length >= 5 && palavra.endsWith("s")) return haystack.includes(palavra.slice(0, -1));
-  if (palavra.length >= 5 && palavra.endsWith("oes")) return haystack.includes(`${palavra.slice(0, -3)}ao`);
+  if (palavra.length >= 5 && palavra.endsWith("s") && campo.texto.includes(palavra.slice(0, -1))) return true;
+  if (palavra.length >= 5 && palavra.endsWith("oes") && campo.texto.includes(`${palavra.slice(0, -3)}ao`)) return true;
+  // erro de digitacao: "protocolo" x "protocolp", "alvara" x "alvaras" (so em palavras de 5+ letras)
+  if (palavra.length >= 5) return campo.palavras.some((p) => p.length >= 5 && diferemEmUmaLetra(p, palavra));
   return false;
 }
 
@@ -61,10 +80,10 @@ export function buscarArquivos(arquivos: ArquivoBuscavel[], pedido: string): Res
 
   const pontuados = arquivos
     .map((a) => {
-      const titulo = normalizar([a.nome, a.tipo, a.pastaNome, a.nomeArquivo].filter(Boolean).join(" "));
-      const haystack = normalizar([titulo, a.descricao, a.textoBusca].filter(Boolean).join(" "));
-      const area = normalizar(a.area);
-      const pontos = palavras.filter((p) => contem(haystack, p) || contem(area, p)).length;
+      const titulo = campoDe([a.nome, a.tipo, a.pastaNome, a.nomeArquivo].filter(Boolean).join(" "));
+      const tudo = campoDe([titulo.texto, a.descricao, a.textoBusca].filter(Boolean).join(" "));
+      const area = campoDe(a.area);
+      const pontos = palavras.filter((p) => contem(tudo, p) || contem(area, p)).length;
       const noTitulo = palavras.filter((p) => contem(titulo, p) || contem(area, p)).length;
       return { a, pontos, noTitulo };
     })

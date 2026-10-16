@@ -249,3 +249,49 @@ describe("formatarArquivadoEm", () => {
     expect(formatarArquivadoEm("2026-10-14T01:30:00.000Z")).toBe("13/10/2026 às 22:30");
   });
 });
+
+import { diferemEmUmaLetra } from "./busca";
+import { pareceInicioDePedido } from "./gate";
+
+describe("pedido do protocolo do lote 56 (caso real)", () => {
+  const acervo: ArquivoBuscavel[] = [
+    {
+      id: "ggb",
+      nome: "Protocolo de alvará de construção lote 56",
+      tipo: "Licenças",
+      area: "obra",
+      pastaNome: "GGB Lote 56",
+      descricao: "Protocolo de solicitação de alvará de construção para a obra GGB lote 56 na Prefeitura de São José de Ribamar.",
+      nomeArquivo: null,
+      textoBusca: "Prefeitura de São José de Ribamar; Golden Green Beach; GGB; protocolo 2026/1234",
+    },
+    { id: "outro", nome: "Matrícula do lote 12", tipo: "Terreno e matrícula", area: "obra", pastaNome: "Aurora", descricao: null, nomeArquivo: null, textoBusca: null },
+  ];
+  it("acha pelo que voce lembra, sem o nome exato", () => {
+    expect(buscarArquivos(acervo, "Manda protocolo lote 56").exatos.map((a) => a.id)).toEqual(["ggb"]);
+    expect(buscarArquivos(acervo, "manda o ggb alvará").exatos.map((a) => a.id)).toEqual(["ggb"]);
+    expect(buscarArquivos(acervo, "manda o que tem da prefeitura de são josé").exatos.map((a) => a.id)).toEqual(["ggb"]);
+    expect(buscarArquivos(acervo, "golden green beach").exatos.map((a) => a.id)).toEqual(["ggb"]);
+  });
+  it("tolera erro de digitacao", () => {
+    expect(buscarArquivos(acervo, "manda protocolp lote 56").exatos.map((a) => a.id)).toEqual(["ggb"]);
+    expect(buscarArquivos(acervo, "alvaras do ggb").exatos.map((a) => a.id)).toEqual(["ggb"]);
+  });
+  it("sem acertar tudo, sugere os parecidos", () => {
+    const r = buscarArquivos(acervo, "manda o contrato do lote 56");
+    expect(r.exatos).toEqual([]);
+    expect(r.parecidos.map((a) => a.id)).toContain("ggb");
+  });
+  it("uma letra de diferenca", () => {
+    expect(diferemEmUmaLetra("protocolo", "protocolp")).toBe(true);
+    expect(diferemEmUmaLetra("alvara", "alvaras")).toBe(true);
+    expect(diferemEmUmaLetra("alvara", "alvorada")).toBe(false);
+  });
+  it("pedido que comeca com verbo, mesmo sem dizer o documento", () => {
+    expect(pareceInicioDePedido("Manda protocolo lote 56")).toBe(true);
+    expect(pareceInicioDePedido("cadê o contrato do ggb")).toBe(true);
+    expect(pareceInicioDePedido("manda o boleto da luz")).toBe(false);
+    expect(pareceInicioDePedido("oi")).toBe(false);
+    expect(pareceInicioDePedido("registrar despesa de cimento")).toBe(false);
+  });
+});

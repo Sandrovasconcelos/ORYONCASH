@@ -13,11 +13,11 @@ import { ehDono } from "@/lib/acesso/dono";
 import { apagarNoDrive, BUCKET_DRIVE, driveDisponivel, enviarAoDrive, moverNoDrive } from "@/lib/google/drive";
 import { linkDeDownload } from "./linkAssinado";
 import { caminhoNoDrive } from "./pastaNoDrive";
-import { buscarArquivos, type ArquivoBuscavel } from "./busca";
+import { buscarArquivos, palavrasDoPedido, type ArquivoBuscavel } from "./busca";
 import { resolverDestinoDeObra } from "./obraOuProjeto";
 import { AJUDA_DE_CORRECAO, lerCorrecao } from "./comandos";
 import { areaDaLegenda, obraDaLegenda, tipoDaLegenda } from "./legenda";
-import { legendaPedeGuardar, nomeDoArquivoSugere, pareceBuscaDeArquivo, pareceConsultaDeVencimentos } from "./gate";
+import { legendaPedeGuardar, nomeDoArquivoSugere, pareceBuscaDeArquivo, pareceConsultaDeVencimentos, pareceInicioDePedido } from "./gate";
 import { extensaoDoArquivo, nomeParaDownload, nomeSeguro } from "./nomes";
 import { caminhoDoArquivo, normalizarTipo, TIPO_PADRAO, type AreaArquivo } from "./tipos";
 import { diasParaVencer, formatarDataBR, situacaoDaValidade, textoDaValidade } from "./validade";
@@ -587,11 +587,16 @@ async function enviarEscolha(from: string, titulo: string, itens: ArquivoComObra
   });
 }
 
-async function responderBusca(from: string, pedido: string) {
+/**
+ * Responde a um pedido de arquivo. Com `soSeAchar` (pedido sem dizer que e um documento),
+ * so responde quando acha algo - senao devolve false e a mensagem segue pro fluxo normal.
+ */
+async function responderBusca(from: string, pedido: string, soSeAchar = false): Promise<boolean> {
   const todos = await carregarTodos();
   if (todos.length === 0) {
+    if (soSeAchar) return false;
     await sendText(from, "📂 Você ainda não guardou nenhum arquivo. Me manda um PDF ou foto com uma legenda, por exemplo: *matrícula do lote 12 do Aurora*.");
-    return;
+    return true;
   }
   const porId = new Map(todos.map((a) => [a.id, a]));
   const { exatos, melhor, parecidos } = buscarArquivos(todos.map(paraBuscavel), pedido);
@@ -599,17 +604,20 @@ async function responderBusca(from: string, pedido: string) {
 
   if (exatos.length === 1 || melhor) {
     await enviarArquivo(from, pegar([melhor ?? exatos[0]])[0]);
-    return;
+    return true;
   }
   if (exatos.length > 1) {
     await enviarEscolha(from, `📂 Achei ${exatos.length} arquivos. Qual você quer?`, pegar(exatos));
-    return;
+    return true;
   }
-  if (parecidos.length > 0) {
-    await enviarEscolha(from, "🤔 Não achei exatamente isso, mas tem estes parecidos:", pegar(parecidos));
-    return;
+  // Pedido sem cara de documento: so mostra parecidos se o pedido tem 2+ palavras (evita atrapalhar o resto do bot).
+  if (parecidos.length > 0 && (!soSeAchar || palavrasDoPedido(pedido).length >= 2)) {
+    await enviarEscolha(from, "🤔 Não achei exatamente isso, mas tem estes parecidos. Qual é o seu?", pegar(parecidos));
+    return true;
   }
+  if (soSeAchar) return false;
   await sendText(from, "🤔 Não achei nenhum arquivo com isso. Veja tudo em *Arquivos* no painel, ou me diga de outro jeito (ex: o tipo e a obra).");
+  return true;
 }
 
 async function responderVencimentos(from: string) {
@@ -633,12 +641,17 @@ export async function tentarPedidoDeArquivo(from: string, texto: string | null):
   const t = texto?.trim();
   if (!t) return false;
   const pedeVencimentos = pareceConsultaDeVencimentos(t);
-  if (!pedeVencimentos && !pareceBuscaDeArquivo(t)) return false;
+  const fortePedido = pareceBuscaDeArquivo(t);
+  // Pedido sem dizer o tipo ("manda protocolo lote 56"): tenta achar no acervo; se nada bater, segue o fluxo normal.
+  const fracoPedido = !fortePedido && pareceInicioDePedido(t);
+  if (!pedeVencimentos && !fortePedido && !fracoPedido) return false;
   try {
     if (!(await ehDono(from))) return false;
-    if (pedeVencimentos) await responderVencimentos(from);
-    else await responderBusca(from, t);
-    return true;
+    if (pedeVencimentos) {
+      await responderVencimentos(from);
+      return true;
+    }
+    return await responderBusca(from, t, fracoPedido);
   } catch (error) {
     console.error("Erro no pedido de arquivo:", error);
     return false;
