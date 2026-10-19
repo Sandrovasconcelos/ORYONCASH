@@ -41,7 +41,8 @@ export async function sendListCategorias(to: string) {
   const categorias = await listCategorias();
   await sendText(
     to,
-    `📁 *Selecione a categoria*\n\n${formatarListaNumerada(categorias)}\n\nResponda com o número ou digite o nome.`
+    `📁 *Selecione a categoria*\n\n${formatarListaNumerada(categorias)}\n\nResponda com o número ou digite o nome.`,
+    { listaEmTexto: true }
   );
 }
 
@@ -49,7 +50,8 @@ export async function sendListEtapas(to: string, obraId: string) {
   const etapas = await listEtapasParaObra(obraId);
   await sendText(
     to,
-    `📐 *Em qual etapa da obra?*\n\n${formatarListaNumerada(etapas)}\n\nResponda com o número ou digite o nome.`
+    `📐 *Em qual etapa da obra?*\n\n${formatarListaNumerada(etapas)}\n\nResponda com o número ou digite o nome.`,
+    { listaEmTexto: true }
   );
 }
 

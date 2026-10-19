@@ -16,8 +16,21 @@ function truncate(text: string, max: number) {
 export type ListRow = { id: string; title: string; description?: string };
 export type ListSection = { title?: string; rows: ListRow[] };
 
-export async function sendText(to: string, body: string) {
+/**
+ * Manda um texto. Por padrao, uma lista numerada dentro do texto vira botoes ou lista nativa
+ * ("Ver opcoes"). Com `listaEmTexto`, a lista segue como texto puro numerado no WhatsApp
+ * (a pessoa responde com o numero ou o nome) - usado em categorias e etapas, que sao muitas.
+ */
+export async function sendText(to: string, body: string, opcoes: { listaEmTexto?: boolean } = {}) {
   if (ehTelegram(to)) return sendTelegramText(to, body);
+
+  if (opcoes.listaEmTexto) {
+    return sendWhatsAppMessage({
+      to,
+      type: "text",
+      text: { body },
+    });
+  }
 
   // Lista numerada curta (2-3 opcoes pequenas) vira botoes.
   const curta = botoesDeListaNumerada(body);
