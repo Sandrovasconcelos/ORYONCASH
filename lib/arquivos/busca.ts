@@ -64,6 +64,17 @@ function contem(campo: Campo, palavra: string): boolean {
   return false;
 }
 
+/** Todas as palavras (ja sem as "vazias" do pedido) aparecem no texto? Mesma tolerancia da busca de arquivos. */
+export function textoTemPalavras(texto: string, palavras: string[]): boolean {
+  const campo = campoDe(texto);
+  return palavras.length > 0 && palavras.every((p) => contem(campo, p));
+}
+
+/** Palavras que contam de um nome de pasta (sem acento, sem as vazias). */
+export function palavrasDoNome(texto: string): string[] {
+  return [...new Set(campoDe(texto).palavras.filter((p) => !PALAVRAS_VAZIAS.has(p)))];
+}
+
 export type ResultadoBusca = {
   /** Arquivos que casam com TODAS as palavras do pedido (os que casam no titulo/pasta primeiro). */
   exatos: ArquivoBuscavel[];

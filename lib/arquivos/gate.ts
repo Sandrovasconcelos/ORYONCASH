@@ -53,6 +53,21 @@ export function pareceBuscaDeArquivo(texto: string): boolean {
   return VERBOS_DE_PEDIDO.test(t) && SUBSTANTIVOS_DE_ARQUIVO.test(t);
 }
 
+/**
+ * Pedido da pasta inteira: "manda a pasta projeto de drenagem", "zipa a casa 7", "manda tudo do
+ * lote 12". Sem a palavra "pasta"/"zip", so vale se algum arquivo bater (quem chama confere).
+ */
+export function pareceZipDePasta(texto: string): { pedido: boolean; explicito: boolean } {
+  const t = semAcento(texto.trim());
+  if (t.length < 6) return { pedido: false, explicito: false };
+  const falaDeConta = PALAVRAS_DE_CONTA.test(t) || /\b(notas|boletos|faturas|recibos|comprovantes|despesas|gastos|pagamentos)\b/.test(t);
+  if (falaDeConta && !/\b(arquivos?|pastas?)\b/.test(t)) return { pedido: false, explicito: false };
+  const pedeAlgo = VERBOS_DE_PEDIDO.test(t) || /\b(zip\w*|compact\w*)\b/.test(t);
+  if (!pedeAlgo) return { pedido: false, explicito: false };
+  const explicito = /\b(pastas?|zip\w*|compact\w*)\b/.test(t);
+  return { pedido: explicito || /\b(tudo|todos|todas|conteudo)\b/.test(t), explicito };
+}
+
 /** "quais documentos vencem esse mes", "certidoes vencendo". */
 export function pareceConsultaDeVencimentos(texto: string): boolean {
   const t = semAcento(texto.trim());

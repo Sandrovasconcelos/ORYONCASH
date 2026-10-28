@@ -11,15 +11,17 @@ import { ehTelegram } from "@/lib/telegram/ids";
 import { classificarArquivo, type LeituraArquivo } from "@/lib/gemini/classificarArquivo";
 import { ehDono } from "@/lib/acesso/dono";
 import { apagarNoDrive, BUCKET_DRIVE, driveDisponivel, enviarAoDrive, moverNoDrive } from "@/lib/google/drive";
-import { linkDeDownload } from "./linkAssinado";
+import { linkDeDownload, linkDePastaZip } from "./linkAssinado";
 import { caminhoNoDrive } from "./pastaNoDrive";
+import { acharPastas, pastasDosArquivos, pastasMaisJustas, type FiltroDePasta, type PastaPedida } from "./pastaPedido";
+import { LIMITE_ZIP_TELEGRAM, LIMITE_ZIP_WHATSAPP, nomeDoZip, planoDaPasta } from "./pastaZip";
 import { buscarArquivos, palavrasDoPedido, type ArquivoBuscavel } from "./busca";
 import { resolverDestinoDeObra } from "./obraOuProjeto";
 import { AJUDA_DE_CORRECAO, lerCorrecao } from "./comandos";
 import { areaDaLegenda, obraDaLegenda, tipoDaLegenda } from "./legenda";
-import { legendaPedeGuardar, nomeDoArquivoSugere, pareceBuscaDeArquivo, pareceConsultaDeVencimentos, pareceInicioDePedido } from "./gate";
-import { extensaoDoArquivo, nomeParaDownload, nomeSeguro } from "./nomes";
-import { caminhoDoArquivo, normalizarTipo, TIPO_PADRAO, type AreaArquivo } from "./tipos";
+import { legendaPedeGuardar, nomeDoArquivoSugere, pareceBuscaDeArquivo, pareceConsultaDeVencimentos, pareceInicioDePedido, pareceZipDePasta } from "./gate";
+import { extensaoDoArquivo, formatarTamanho, nomeParaDownload, nomeSeguro } from "./nomes";
+import { caminhoDoArquivo, normalizarTipo, rotuloDaArea, TIPO_PADRAO, type AreaArquivo } from "./tipos";
 import { diasParaVencer, formatarDataBR, situacaoDaValidade, textoDaValidade } from "./validade";
 
 const BUCKET = "comprovantes";
@@ -445,6 +447,14 @@ export async function tratarBotaoDeArquivo(from: string, replyId: string): Promi
   }
   if (acao === "ver") {
     await enviarArquivo(from, a);
+    return;
+  }
+  // "zip" = a pasta toda do arquivo; "zipt" = so o tipo (subpasta) dele; "lista" = ver os arquivos da pasta.
+  if (acao === "zip" || acao === "zipt" || acao === "lista") {
+    const filtro: FiltroDePasta = { area: a.area, obraId: a.obra_id, pasta: a.pasta?.trim() || null, tipo: acao === "zipt" ? a.tipo : null };
+    const nome = [pastaDe(a) ?? rotuloDaArea(a.area), acao === "zipt" ? a.tipo : null].filter(Boolean).join(" › ");
+    if (acao === "lista") await listarArquivosDaPasta(from, filtro, nome);
+    else await enviarPasta(from, filtro, nome, "zip");
   }
 }
 
@@ -587,6 +597,129 @@ async function enviarEscolha(from: string, titulo: string, itens: ArquivoComObra
   });
 }
 
+// ---------- pasta inteira (ZIP) ----------
+
+const MAXIMO_ARQUIVOS_SOLTOS = 3;
+const MAXIMO_GRANDES_POR_LINK = 5;
+
+/** Manda os arquivos de uma pasta pra baixar: um ZIP (ou varios, se a pasta for grande) com tudo dentro. */
+async function enviarPasta(from: string, filtro: FiltroDePasta, nome: string, modo: "zip" | "auto"): Promise<void> {
+  const limite = ehTelegram(from) ? LIMITE_ZIP_TELEGRAM : LIMITE_ZIP_WHATSAPP;
+  const { todos, partes, grandes } = await planoDaPasta(filtro, limite);
+  if (todos.length === 0) {
+    await sendText(from, `📂 A pasta *${nome}* está vazia.`);
+    return;
+  }
+  // Pasta com poucos arquivos (pedido sem a palavra "pasta"): manda cada um, sem zipar.
+  if (todos.length === 1 || (modo === "auto" && todos.length <= MAXIMO_ARQUIVOS_SOLTOS)) {
+    for (const t of todos) {
+      const a = await buscarPorId(t.id);
+      if (a) await enviarArquivo(from, a);
+    }
+    return;
+  }
+
+  const total = todos.reduce((soma, a) => soma + (a.tamanho_bytes ?? 0), 0);
+  const tamanho = formatarTamanho(total);
+  const nPartes = partes.length;
+  await sendText(
+    from,
+    `📦 Pasta *${nome}*: ${todos.length} arquivos${tamanho ? ` (${tamanho})` : ""}.` +
+      (nPartes > 1 ? ` É grande, então vou mandar em ${nPartes} ZIPs.` : " Montando o ZIP...")
+  );
+  const origem = process.env.APP_BASE_URL ?? "https://oryoncash.vercel.app";
+  for (let i = 0; i < nPartes; i++) {
+    const link = linkDePastaZip(origem, { a: filtro.area, o: filtro.obraId, p: filtro.pasta, t: filtro.tipo, m: limite, n: i }, LINK_VALIDO_SEGUNDOS);
+    const legenda = `📦 *${nome}*${nPartes > 1 ? ` — parte ${i + 1} de ${nPartes}` : ""} (${partes[i].length} arquivos)`;
+    try {
+      await sendDocument(from, link, nomeDoZip(nome, i, nPartes), legenda);
+    } catch (e) {
+      console.error("Erro ao enviar o ZIP da pasta:", e);
+      await sendText(from, `⚠️ Não consegui anexar o ZIP aqui. Baixe por este link (vale 24h):\n${link}`);
+    }
+  }
+  // Arquivo maior que o limite do ZIP: vai sozinho (ou por link, se nao couber no canal).
+  for (const g of grandes.slice(0, MAXIMO_GRANDES_POR_LINK)) {
+    const a = await buscarPorId(g.id);
+    if (a) await enviarArquivo(from, a);
+  }
+  if (grandes.length > MAXIMO_GRANDES_POR_LINK) {
+    await sendText(from, `📎 Mais ${grandes.length - MAXIMO_GRANDES_POR_LINK} arquivos grandes ficaram de fora do ZIP. Peça pelo nome ou baixe pelo painel.`);
+  }
+}
+
+/** Lista (pra escolher) os arquivos de uma pasta. */
+async function listarArquivosDaPasta(from: string, filtro: FiltroDePasta, nome: string): Promise<void> {
+  const { todos } = await planoDaPasta(filtro, LIMITE_ZIP_WHATSAPP);
+  if (todos.length === 0) {
+    await sendText(from, `📂 A pasta *${nome}* está vazia.`);
+    return;
+  }
+  const recorte = (await Promise.all(todos.slice(0, LIMITE_LISTA).map((t) => buscarPorId(t.id)))).filter((x): x is ArquivoComObra => Boolean(x));
+  await enviarEscolha(from, `📂 *${nome}* — ${todos.length} arquivos${todos.length > LIMITE_LISTA ? ` (mostrando ${LIMITE_LISTA})` : ""}. Qual você quer?`, recorte);
+}
+
+async function carregarPastas(): Promise<PastaPedida[]> {
+  const todos = await carregarTodos();
+  return pastasDosArquivos(
+    todos.map((a) => ({
+      id: a.id,
+      area: a.area,
+      obra_id: a.obra_id,
+      pasta: a.pasta,
+      obraNome: a.obras?.nome ?? null,
+      tipo: a.tipo,
+      tamanho_bytes: a.tamanho_bytes,
+    }))
+  );
+}
+
+/**
+ * Pedido da pasta toda ("manda a pasta projeto de drenagem", "manda tudo da casa 7").
+ *  - "pasta": o pedido cita "pasta"/"zip" - acha a pasta mais parecida, ou diz que nao achou;
+ *  - "tudo": cita "tudo/todos" - so responde se achar a pasta;
+ *  - "exata": pedido normal que e exatamente o nome de uma pasta com 2+ arquivos.
+ * Devolve false quando nao e assunto de pasta (a mensagem segue pro resto do bot).
+ */
+async function responderPasta(from: string, pedido: string, modo: "pasta" | "tudo" | "exata"): Promise<boolean> {
+  const pastas = await carregarPastas();
+  const justas = pastasMaisJustas(acharPastas(pastas, pedido));
+
+  if (modo === "exata") {
+    const unica = justas.length === 1 && justas[0].sobras === 0 && justas[0].total >= 2 ? justas[0] : null;
+    if (!unica) return false;
+    await enviarPasta(from, unica.filtro, unica.nome, "auto");
+    return true;
+  }
+  if (justas.length === 0) {
+    if (modo === "tudo") return false;
+    const exemplos = pastas.filter((p) => p.filtro.tipo === null).slice(0, 8).map((p) => `• ${p.nome}`);
+    await sendText(
+      from,
+      `🤔 Não achei uma pasta com esse nome.${exemplos.length ? `\n\nPastas que existem:\n${exemplos.join("\n")}` : ""}\n\nVeja tudo em *Arquivos* no painel.`
+    );
+    return true;
+  }
+  if (justas.length === 1) {
+    await enviarPasta(from, justas[0].filtro, justas[0].nome, "zip");
+    return true;
+  }
+  await sendList(from, {
+    bodyText: `📂 Achei ${justas.length} pastas. Qual você quer em ZIP?`,
+    buttonText: "Escolher pasta",
+    sections: [
+      {
+        rows: justas.slice(0, LIMITE_LISTA).map((p) => ({
+          id: `arq:${p.filtro.tipo ? "zipt" : "zip"}:${p.arquivoId}`,
+          title: p.nome,
+          description: `${p.total} arquivos`,
+        })),
+      },
+    ],
+  });
+  return true;
+}
+
 /**
  * Responde a um pedido de arquivo. Com `soSeAchar` (pedido sem dizer que e um documento),
  * so responde quando acha algo - senao devolve false e a mensagem segue pro fluxo normal.
@@ -644,13 +777,19 @@ export async function tentarPedidoDeArquivo(from: string, texto: string | null):
   const fortePedido = pareceBuscaDeArquivo(t);
   // Pedido sem dizer o tipo ("manda protocolo lote 56"): tenta achar no acervo; se nada bater, segue o fluxo normal.
   const fracoPedido = !fortePedido && pareceInicioDePedido(t);
-  if (!pedeVencimentos && !fortePedido && !fracoPedido) return false;
+  const pedePasta = pareceZipDePasta(t);
+  if (!pedeVencimentos && !fortePedido && !fracoPedido && !pedePasta.pedido) return false;
   try {
     if (!(await ehDono(from))) return false;
     if (pedeVencimentos) {
       await responderVencimentos(from);
       return true;
     }
+    // "manda a pasta X" / "manda tudo da casa 7": o ZIP com tudo da pasta.
+    if (pedePasta.pedido && (await responderPasta(from, t, pedePasta.explicito ? "pasta" : "tudo"))) return true;
+    if (!fortePedido && !fracoPedido) return false;
+    // Pedido que e exatamente o nome de uma pasta ("projeto de drenagem"): manda a pasta, nao um arquivo so.
+    if (await responderPasta(from, t, "exata")) return true;
     return await responderBusca(from, t, fracoPedido);
   } catch (error) {
     console.error("Erro no pedido de arquivo:", error);
