@@ -20,7 +20,12 @@ export type Pasta = {
   total: number;
   vencidos: number;
   vencendo: number;
+  /** Id da pasta criada vazia ("Nova pasta") que ainda nao tem arquivo: so ela pode ser apagada/renomeada. */
+  marcadorId?: string;
 };
+
+/** Pasta criada vazia pelo usuario ("Nova pasta"). `chave` e igual a das pastas feitas pelos arquivos. */
+export type PastaVazia = { id: string; chave: string; nome: string };
 
 /** Chave da pasta de um arquivo dentro da area (id da obra, ou o nome da licitacao/pasta). */
 export function chaveDaPasta(a: Pick<ArquivoDePasta, "area" | "obra_id" | "pasta">): string {
@@ -58,7 +63,8 @@ export function listarPastas(
   arquivosDaArea: ArquivoDePasta[],
   area: AreaArquivo,
   hoje: string,
-  obras: { id: string; nome: string }[] = []
+  obras: { id: string; nome: string }[] = [],
+  vazias: PastaVazia[] = []
 ): Pasta[] {
   const grupos = new Map<string, { nome: string; itens: ArquivoDePasta[] }>();
   if (area === "obra") {
@@ -70,8 +76,13 @@ export function listarPastas(
     grupo.itens.push(a);
     grupos.set(chave, grupo);
   }
+  const marcadores = new Map<string, string>();
+  for (const v of vazias) {
+    marcadores.set(v.chave, v.id);
+    if (!grupos.has(v.chave)) grupos.set(v.chave, { nome: v.nome, itens: [] });
+  }
   return [...grupos.entries()]
-    .map(([chave, g]) => ({ chave, nome: g.nome, ...contar(g.itens, hoje) }))
+    .map(([chave, g]) => ({ chave, nome: g.nome, ...contar(g.itens, hoje), ...(g.itens.length === 0 && marcadores.has(chave) ? { marcadorId: marcadores.get(chave) } : {}) }))
     .sort((x, y) => {
       if (x.chave === PASTA_SEM_OBRA || x.chave === PASTA_GERAL) return 1;
       if (y.chave === PASTA_SEM_OBRA || y.chave === PASTA_GERAL) return -1;
@@ -80,14 +91,19 @@ export function listarPastas(
 }
 
 /** Subpastas por tipo dentro de uma pasta. */
-export function listarTipos(arquivosDaPasta: ArquivoDePasta[], hoje: string): Pasta[] {
+export function listarTipos(arquivosDaPasta: ArquivoDePasta[], hoje: string, vazias: PastaVazia[] = []): Pasta[] {
   const grupos = new Map<string, ArquivoDePasta[]>();
   for (const a of arquivosDaPasta) {
     const lista = grupos.get(a.tipo) ?? [];
     lista.push(a);
     grupos.set(a.tipo, lista);
   }
+  const marcadores = new Map<string, string>();
+  for (const v of vazias) {
+    marcadores.set(v.chave, v.id);
+    if (!grupos.has(v.chave)) grupos.set(v.chave, []);
+  }
   return [...grupos.entries()]
-    .map(([tipo, itens]) => ({ chave: tipo, nome: tipo, ...contar(itens, hoje) }))
+    .map(([tipo, itens]) => ({ chave: tipo, nome: tipo, ...contar(itens, hoje), ...(itens.length === 0 && marcadores.has(tipo) ? { marcadorId: marcadores.get(tipo) } : {}) }))
     .sort((x, y) => x.nome.localeCompare(y.nome, "pt-BR"));
 }

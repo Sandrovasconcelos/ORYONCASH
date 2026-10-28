@@ -10,6 +10,7 @@ import {
   resumoDaArea,
   type ArquivoDePasta,
   type Pasta,
+  type PastaVazia,
 } from "@/lib/arquivos/pastas";
 import { abreNoNavegador, formatarArquivadoEm, formatarTamanho } from "@/lib/arquivos/nomes";
 import { situacaoDaValidade } from "@/lib/arquivos/validade";
@@ -19,6 +20,7 @@ import { CadastroModal } from "../cadastro-modal";
 import { ActionIcon } from "../action-icon";
 import { ExcluirArquivoButton } from "./excluir-arquivo-button";
 import { FormularioEdicaoArquivo } from "./formulario-edicao-arquivo";
+import { NovaPastaForm } from "./nova-pasta";
 import { NovoArquivoForm } from "./novo-arquivo-form";
 import { BadgeValidade } from "./componentes";
 import { PastaCard } from "./pasta-card";
@@ -87,11 +89,14 @@ export default async function ArquivosPage({ searchParams }: { searchParams: Pro
   const supabase = createAdminClient();
   const hoje = hojeNoBrasil();
 
-  const [consulta, { data: obrasData }, conexaoGoogle] = await Promise.all([
+  const [consulta, { data: obrasData }, conexaoGoogle, vaziasConsulta] = await Promise.all([
     supabase.from("arquivos").select("*, obras(nome)").order("created_at", { ascending: false }).limit(2000),
     supabase.from("obras").select("id, nome").is("deleted_at", null).order("nome"),
     lerConexao(),
+    supabase.from("arquivo_pastas").select("id, area, obra_id, pasta, tipo"),
   ]);
+  // Pastas criadas vazias ("Nova pasta"). Se a migration ainda nao foi aplicada, a tela segue sem elas.
+  const pastasCriadas = vaziasConsulta.error ? [] : (vaziasConsulta.data ?? []);
 
   if (consulta.error) {
     return (
@@ -143,7 +148,10 @@ export default async function ArquivosPage({ searchParams }: { searchParams: Pro
     novo = { area };
 
     if (!params.pasta) {
-      pastas = listarPastas(daArea.map(paraPasta), area, hoje, area === "obra" ? obras : []);
+      const vazias: PastaVazia[] = pastasCriadas
+        .filter((v) => v.area === area && v.tipo === null && (v.obra_id ?? v.pasta))
+        .map((v) => ({ id: v.id, chave: (v.obra_id ?? v.pasta) as string, nome: (v.pasta ?? "") as string }));
+      pastas = listarPastas(daArea.map(paraPasta), area, hoje, area === "obra" ? obras : [], vazias);
     } else {
       const daPasta = daArea.filter((l) => chaveDaPasta(l) === params.pasta);
       const exemplo = daPasta[0];
@@ -159,7 +167,10 @@ export default async function ArquivosPage({ searchParams }: { searchParams: Pro
       };
 
       if (!params.tipo) {
-        pastas = listarTipos(daPasta.map(paraPasta), hoje);
+        const tiposVazios: PastaVazia[] = pastasCriadas
+          .filter((v) => v.area === area && v.tipo !== null && chaveDaPasta(v) === params.pasta)
+          .map((v) => ({ id: v.id, chave: v.tipo as string, nome: v.tipo as string }));
+        pastas = listarTipos(daPasta.map(paraPasta), hoje, tiposVazios);
       } else {
         migalhas.push({ rotulo: params.tipo, destino: href({ area, pasta: params.pasta, tipo: params.tipo }) });
         novo = { ...novo, tipo: params.tipo };
@@ -268,23 +279,36 @@ export default async function ArquivosPage({ searchParams }: { searchParams: Pro
               <p className="mt-1 text-sm font-semibold text-brand-black sm:hidden">{migalhas.slice(1).map((m) => m.rotulo).join(" › ")}</p>
             )}
           </div>
-          <CadastroModal
-            titulo="Novo arquivo"
-            descricao="O arquivo fica guardado e você pede de volta pelo WhatsApp quando precisar."
-            botao="+ Novo arquivo"
-            variante="primario"
-            modalSize="wide"
-            triggerClassName="oc-button oc-button-primary w-full sm:w-auto"
-          >
-            <NovoArquivoForm
-              obras={obras}
-              areaInicial={novo.area}
-              obraIdInicial={novo.obraId}
-              pastaInicial={novo.pasta}
-              tipoInicial={novo.tipo}
-              sugestoesDePasta={sugestoesDePasta}
-            />
-          </CadastroModal>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {area && !params.tipo && !q && (
+              <CadastroModal
+                titulo="Nova pasta"
+                descricao={params.pasta ? "A subpasta fica dentro da pasta aberta e já pode receber arquivos." : "A pasta fica vazia, pronta pra receber arquivos (pelo site ou arrastando)."}
+                botao="+ Nova pasta"
+                variante="custom"
+                triggerClassName="oc-button oc-button-soft w-full sm:w-auto"
+              >
+                <NovaPastaForm area={area} pastaChave={params.pasta ?? null} dentroDe={params.pasta ? (nomePastaAtual ?? "esta pasta") : rotuloDaArea(area)} />
+              </CadastroModal>
+            )}
+            <CadastroModal
+              titulo="Novo arquivo"
+              descricao="O arquivo fica guardado e você pede de volta pelo WhatsApp quando precisar."
+              botao="+ Novo arquivo"
+              variante="primario"
+              modalSize="wide"
+              triggerClassName="oc-button oc-button-primary w-full sm:w-auto"
+            >
+              <NovoArquivoForm
+                obras={obras}
+                areaInicial={novo.area}
+                obraIdInicial={novo.obraId}
+                pastaInicial={novo.pasta}
+                tipoInicial={novo.tipo}
+                sugestoesDePasta={sugestoesDePasta}
+              />
+            </CadastroModal>
+          </div>
         </div>
 
         {params.google && AVISO_DO_GOOGLE[params.google] && (
@@ -393,7 +417,7 @@ export default async function ArquivosPage({ searchParams }: { searchParams: Pro
           <>
             {pastas.length === 0 ? (
               <p className="rounded-card border border-brand-gray-300/60 bg-white p-5 text-sm text-brand-gray-500 shadow-card">
-                Nada por aqui ainda. Use <strong>+ Novo arquivo</strong>, arraste arquivos do computador para cá, ou mande pelo WhatsApp.
+                Nada por aqui ainda. Use <strong>+ Nova pasta</strong>, <strong>+ Novo arquivo</strong>, arraste arquivos do computador para cá, ou mande pelo WhatsApp.
               </p>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -405,6 +429,7 @@ export default async function ArquivosPage({ searchParams }: { searchParams: Pro
                     total={p.total}
                     vencidos={p.vencidos}
                     vencendo={p.vencendo}
+                    marcadorId={p.marcadorId}
                     alvo={params.pasta ? { area: area ?? undefined, pastaChave: params.pasta, tipo: p.chave } : { area: area ?? undefined, pastaChave: p.chave }}
                     envio={camposDeEnvioPara(
                       params.pasta ? { area: area ?? "obra", pastaChave: params.pasta, tipo: p.chave } : { area: area ?? "obra", pastaChave: p.chave },

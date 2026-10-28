@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import type { CamposDeEnvio, DestinoParcial } from "@/lib/arquivos/destino";
 import { enviarArquivoParaBiblioteca } from "./enviar-cliente";
 import { IconePasta } from "./componentes";
+import { AcoesDaPastaVazia } from "./nova-pasta";
 import { moverPorArrasteAction } from "./gerenciador-actions";
 
 export const TIPO_ARRASTE = "application/x-oryon-arquivos";
@@ -21,6 +22,7 @@ export function PastaCard({
   grande = false,
   alvo = null,
   envio = null,
+  marcadorId,
 }: {
   destino: string;
   nome: string;
@@ -33,6 +35,8 @@ export function PastaCard({
   alvo?: DestinoParcial | null;
   /** Campos de envio: arquivos do computador soltos aqui sao guardados nesta pasta. */
   envio?: CamposDeEnvio | null;
+  /** Pasta criada vazia ("Nova pasta"): mostra renomear/excluir. */
+  marcadorId?: string;
 }) {
   const router = useRouter();
   const [sobre, setSobre] = useState(false);
@@ -83,6 +87,7 @@ export function PastaCard({
   }
 
   return (
+    <div className="relative">
     <Link
       href={destino}
       onDragOver={(e) => {
@@ -94,7 +99,7 @@ export function PastaCard({
       }}
       onDragLeave={() => setSobre(false)}
       onDrop={aoSoltar}
-      className={`group flex flex-col gap-2 rounded-card border bg-white p-3 shadow-card transition sm:p-4 ${
+      className={`group flex h-full flex-col gap-2 rounded-card border bg-white p-3 shadow-card transition sm:p-4 ${
         sobre ? "border-brand-red bg-brand-red/5 ring-2 ring-brand-red/30" : "border-brand-gray-300/60 hover:border-brand-red/40 hover:shadow-brand-md"
       }`}
     >
@@ -115,5 +120,7 @@ export function PastaCard({
         <p className="mt-0.5 text-xs text-brand-gray-500">{aviso ?? (sobre ? (doComputador ? "Solte para guardar aqui" : "Solte para mover aqui") : total === 0 ? "Vazia" : `${total} arquivo${total === 1 ? "" : "s"}`)}</p>
       </div>
     </Link>
+    {marcadorId && total === 0 && <AcoesDaPastaVazia id={marcadorId} nome={nome} />}
+    </div>
   );
 }

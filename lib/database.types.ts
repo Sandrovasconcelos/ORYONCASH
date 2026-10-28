@@ -631,6 +631,34 @@ export interface Database {
           },
         ];
       };
+      arquivo_pastas: {
+        Row: {
+          id: string;
+          area: "obra" | "licitacao" | "empresa" | "pessoal";
+          obra_id: string | null;
+          pasta: string | null;
+          tipo: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          area: "obra" | "licitacao" | "empresa" | "pessoal";
+          obra_id?: string | null;
+          pasta?: string | null;
+          tipo?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["arquivo_pastas"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "arquivo_pastas_obra_id_fkey";
+            columns: ["obra_id"];
+            isOneToOne: false;
+            referencedRelation: "obras";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       arquivos: {
         Row: {
           id: string;
