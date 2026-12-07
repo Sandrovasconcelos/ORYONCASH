@@ -13,3 +13,7 @@ antes de enviar. Pedidos somente de análise não autorizam alteração ou publi
 Nunca inclua credenciais, configuração local, exportações financeiras ou documentos
 de clientes. Um push não é autorização para executar migrações, alterar registros
 financeiros ou iniciar uma publicação separada na Vercel.
+
+Sincronize a branch `edicao-celular` para edição pelo celular. Antes do push,
+confira os commits remotos e preserve edições feitas pelo usuário. Não faça
+force-push nem promova a `main` (ligada à produção) só para sincronizar.
