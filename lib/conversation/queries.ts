@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { encontrarContaBancariaCorrespondente } from "@/lib/dashboard/queries";
 import { after } from "next/server";
 import { notificarLancamento } from "@/lib/alertas/notificar";
+import { getObrasVisiveisWhatsapp } from "@/lib/whatsapp/verify";
 import type { Database } from "@/lib/database.types";
 
 type DespesaInsert = Database["public"]["Tables"]["despesas"]["Insert"];
@@ -39,15 +40,20 @@ export function hojeNoBrasil(): string {
 // se o cadastro crescer muito.
 const TETO_LISTA_TEXTO = 60;
 
-export async function listObrasAtivas() {
+export async function listObrasAtivas(telefone?: string) {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  let query = supabase
     .from("obras")
     .select("id, nome")
     .eq("status", "ativa")
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .limit(TETO_LISTA_TEXTO);
+  if (telefone) {
+    const ids = await getObrasVisiveisWhatsapp(telefone);
+    if (ids !== null) query = query.in("id", ids);
+  }
+  const { data } = await query;
   return data ?? [];
 }
 
@@ -347,7 +353,11 @@ export async function buscarDespesasPorNumeroDocumento(
     .map((d) => ({ valor: d.valor, data: d.data, obraNome: d.obras?.nome ?? "-" }));
 }
 
-export async function findObraById(id: string) {
+export async function findObraById(id: string, telefone?: string) {
+  if (telefone) {
+    const ids = await getObrasVisiveisWhatsapp(telefone);
+    if (ids !== null && !ids.includes(id)) return null;
+  }
   const supabase = createAdminClient();
   const { data } = await supabase
     .from("obras")
@@ -446,8 +456,8 @@ export function encontrarPorPista<T extends { nome: string }>(itens: T[], pista:
   return candidatos.length === 1 ? candidatos[0] : null;
 }
 
-export async function findObraPorPista(pista: string) {
-  return encontrarPorPista(await listObrasAtivas(), pista);
+export async function findObraPorPista(pista: string, telefone?: string) {
+  return encontrarPorPista(await listObrasAtivas(telefone), pista);
 }
 
 export async function findCategoriaPorPista(pista: string) {
@@ -463,8 +473,8 @@ export async function findEtapaPorTexto(obraId: string, texto: string) {
   return resolverPorNumeroOuNome(etapas, texto);
 }
 
-export async function findObraPorTexto(texto: string) {
-  const obras = await listObrasAtivas();
+export async function findObraPorTexto(texto: string, telefone?: string) {
+  const obras = await listObrasAtivas(telefone);
   return resolverPorNumeroOuNome(obras, texto);
 }
 
@@ -844,14 +854,18 @@ export async function deleteFornecedorPorId(id: string) {
   if (error) throw error;
 }
 
-export async function listDespesasRecentes(limite = 10) {
+export async function listDespesasRecentes(limite = 10, telefone?: string) {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  let query = supabase
     .from("despesas")
     .select("id, valor, descricao, data, categorias(nome)")
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
-    .limit(limite);
+  if (telefone) {
+    const ids = await getObrasVisiveisWhatsapp(telefone);
+    if (ids !== null) query = query.in("obra_id", ids);
+  }
+  const { data } = await query.limit(limite);
 
   return (data ?? []).map((d) => ({
     id: d.id,
@@ -867,25 +881,32 @@ export async function listDespesasRecentes(limite = 10) {
  * lancamento que o usuario quer corrigir/anexar pagamento nao esta entre
  * os 10 mais recentes mostrados na lista de toque (limite do WhatsApp).
  */
-export async function buscarDespesasPorTexto(termo: string, limite = 10) {
+export async function buscarDespesasPorTexto(termo: string, limite = 10, telefone?: string) {
   if (!termo.trim()) return [];
 
   const supabase = createAdminClient();
-  const [porDescricao, porFornecedor] = await Promise.all([
-    supabase
+  let descricaoQuery = supabase
       .from("despesas")
       .select("id, valor, descricao, data, categorias(nome)")
       .is("deleted_at", null)
       .ilike("descricao", `%${termo}%`)
-      .order("created_at", { ascending: false })
-      .limit(limite),
-    supabase
+      .order("created_at", { ascending: false });
+  let fornecedorQuery = supabase
       .from("despesas")
       .select("id, valor, descricao, data, categorias(nome), fornecedores!inner(nome)")
       .is("deleted_at", null)
       .ilike("fornecedores.nome", `%${termo}%`)
-      .order("created_at", { ascending: false })
-      .limit(limite),
+      .order("created_at", { ascending: false });
+  if (telefone) {
+    const ids = await getObrasVisiveisWhatsapp(telefone);
+    if (ids !== null) {
+      descricaoQuery = descricaoQuery.in("obra_id", ids);
+      fornecedorQuery = fornecedorQuery.in("obra_id", ids);
+    }
+  }
+  const [porDescricao, porFornecedor] = await Promise.all([
+    descricaoQuery.limit(limite),
+    fornecedorQuery.limit(limite),
   ]);
 
   const vistos = new Set<string>();
@@ -921,16 +942,20 @@ export async function findDespesaRecenteParaComprovantePagamento() {
   return data ?? null;
 }
 
-export async function findDespesaCompletaById(id: string) {
+export async function findDespesaCompletaById(id: string, telefone?: string) {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  let query = supabase
     .from("despesas")
     .select(
       "id, obra_id, categoria_id, etapa_id, material_id, fornecedor_id, valor, descricao, data, obras(nome), categorias(nome), etapas(nome), materiais(nome), fornecedores(nome)"
     )
     .eq("id", id)
-    .is("deleted_at", null)
-    .maybeSingle();
+    .is("deleted_at", null);
+  if (telefone) {
+    const ids = await getObrasVisiveisWhatsapp(telefone);
+    if (ids !== null) query = query.in("obra_id", ids);
+  }
+  const { data } = await query.maybeSingle();
   if (!data) return null;
 
   return {
@@ -1003,7 +1028,11 @@ export async function desfazerDespesaRecente(
   return { resultado: "desfeita", valor: despesa.valor };
 }
 
-export async function getObraResumo(obraId: string) {
+export async function getObraResumo(obraId: string, telefone?: string) {
+  if (telefone) {
+    const ids = await getObrasVisiveisWhatsapp(telefone);
+    if (ids !== null && !ids.includes(obraId)) return null;
+  }
   const supabase = createAdminClient();
   const [{ data: obra }, { data: despesas }] = await Promise.all([
     supabase

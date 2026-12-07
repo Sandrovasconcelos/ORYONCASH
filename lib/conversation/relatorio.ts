@@ -6,6 +6,7 @@ import { formatDataHoraBrasil } from "@/lib/format-date";
 import { formatBRL } from "./format";
 import { hojeNoBrasil } from "./queries";
 import { PERIODO_RELATORIO_IDS } from "./states";
+import { getObrasVisiveisWhatsapp } from "@/lib/whatsapp/verify";
 
 export async function sendListPeriodoRelatorio(to: string) {
   await sendList(to, {
@@ -104,9 +105,14 @@ export async function gerarEEnviarRelatorio(
   periodoChave: string
 ): Promise<void> {
   const { dataInicio, dataFim } = calcularPeriodo(periodoChave);
+  const obrasPermitidas = await getObrasVisiveisWhatsapp(to);
+  if (obraId && obrasPermitidas !== null && !obrasPermitidas.includes(obraId)) {
+    await sendText(to, "🚫 Essa obra não está liberada para o seu usuário.");
+    return;
+  }
   await buscarGerarEEnviar(
     to,
-    { obra: obraId ?? undefined, dataInicio, dataFim },
+    { obra: obraId ?? undefined, obras: obraId ? undefined : obrasPermitidas ?? undefined, dataInicio, dataFim },
     "📭 Nenhum lançamento encontrado para esse filtro.",
     (dados) => `📄 Relatório de despesas — ${formatBRL(dados.totalGasto)} em ${dados.quantidade} lançamento(s)`
   );
@@ -125,9 +131,18 @@ export async function gerarEEnviarRelatorioPorPergunta(
   contexto: string,
   ranking?: { nome: string; total: number }[]
 ): Promise<void> {
+  const obrasPermitidas = await getObrasVisiveisWhatsapp(to);
+  if (filtros.obra && obrasPermitidas !== null && !obrasPermitidas.includes(filtros.obra)) {
+    await sendText(to, "🚫 Essa obra não está liberada para o seu usuário.");
+    return;
+  }
+  const filtrosPermitidos = {
+    ...filtros,
+    obras: filtros.obra ? undefined : obrasPermitidas ?? filtros.obras,
+  };
   await buscarGerarEEnviar(
     to,
-    filtros,
+    filtrosPermitidos,
     `📭 Não encontrei nenhum lançamento de ${contexto}.`,
     () => `📄 Relatório detalhado de ${contexto} em anexo.`,
     (dados) => {

@@ -4,11 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run build:viewer && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:viewer": "npm --prefix bim-viewer ci --no-audit --no-fund && npm --prefix bim-viewer run build"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.6.1",

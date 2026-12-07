@@ -11,6 +11,7 @@ type PageMeta = {
 };
 
 const PAGE_LABELS: Record<string, PageMeta> = {
+  "/dashboard/central-obras": {eyebrow:"Obra",title:"Clientes e projetos",description:"Organize clientes, obras e revisões de documentos."},
   "/dashboard": {
     eyebrow: "Visão geral",
     title: "Dashboard financeiro",
@@ -59,6 +60,7 @@ const PAGE_LABELS: Record<string, PageMeta> = {
 };
 
 function getPageMeta(pathname: string) {
+  if (pathname.startsWith("/dashboard/obras/")) return {eyebrow:"Obras",title:"Minha obra",description:"Projetos, documentos e cliente no mesmo lugar."};
   const exact = PAGE_LABELS[pathname];
   if (exact) return exact;
 
@@ -136,10 +138,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-              <Link href={action.href} className="oc-button oc-button-dark">
+              {pathname === "/dashboard/despesas" ? (
+                <button form="filtros-lancamentos" type="submit" formAction="/dashboard/despesas/relatorio" className="oc-button oc-button-dark">
+                  {action.label}
+                </button>
+              ) : <Link href={action.href} className="oc-button oc-button-dark">
                 <span aria-hidden="true">{action.icon}</span>
                 {action.label}
-              </Link>
+              </Link>}
             </div>
           </div>
         </header>

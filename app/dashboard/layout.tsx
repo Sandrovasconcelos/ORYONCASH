@@ -16,5 +16,7 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
+  const {data:operador}=await supabase.rpc('portal_eh_operador');
+  if(!operador)redirect('/portal');
   return <DashboardShell>{children}</DashboardShell>;
 }

@@ -1,4 +1,5 @@
 "use server";
+import {exigirEquipe} from '@/lib/portal/equipe';
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -31,6 +32,7 @@ function validarArquivoExtrato(arquivo: File) {
 }
 
 export async function uploadExtratoAction(formData: FormData) {
+  await exigirEquipe();
   const contaBancariaId = String(formData.get("conta_bancaria_id") ?? "") || null;
   const periodoInicio = String(formData.get("periodo_inicio") ?? "") || null;
   const periodoFim = String(formData.get("periodo_fim") ?? "") || null;
@@ -114,6 +116,7 @@ export async function uploadExtratoAction(formData: FormData) {
 }
 
 export async function reconciliarExtratoAction(formData: FormData) {
+  await exigirEquipe();
   const extratoId = String(formData.get("extrato_id") ?? "");
   if (!extratoId) return;
   await reconciliarExtrato(extratoId);
@@ -122,6 +125,7 @@ export async function reconciliarExtratoAction(formData: FormData) {
 }
 
 export async function excluirExtratoAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -153,22 +157,31 @@ export async function excluirExtratoAction(formData: FormData) {
 }
 
 export async function vincularTransacaoAction(formData: FormData) {
+  await exigirEquipe();
   const transacaoId = String(formData.get("transacao_id") ?? "");
   const despesaId = String(formData.get("despesa_id") ?? "");
   const extratoId = String(formData.get("extrato_id") ?? "");
   if (!transacaoId || !despesaId) return;
 
   const supabase = await createClient();
-  await supabase
+  const { data: vinculo } = await supabase
     .from("extrato_transacoes")
     .update({ despesa_id: despesaId, status: "conciliado" })
-    .eq("id", transacaoId);
+    .eq("id", transacaoId).eq("extrato_id", extratoId).eq("tipo", "debito")
+    .eq("status", "pendente").select("data").single().throwOnError();
+  if (vinculo && formData.get("usar_data_extrato") === "on") {
+    const { expandirParaNota } = await import("@/lib/despesas/notas");
+    const ids = await expandirParaNota([despesaId]);
+    await supabase.from("despesas").update({ data: vinculo.data }).in("id", [...ids]).throwOnError();
+    revalidatePath("/dashboard/despesas");
+  }
 
   await atualizarTotaisExtrato(extratoId);
   revalidatePath(`/dashboard/conciliacao/${extratoId}`);
 }
 
 export async function desvincularTransacaoAction(formData: FormData) {
+  await exigirEquipe();
   const transacaoId = String(formData.get("transacao_id") ?? "");
   const extratoId = String(formData.get("extrato_id") ?? "");
   if (!transacaoId) return;
@@ -205,6 +218,7 @@ export async function desvincularTransacaoAction(formData: FormData) {
  * a venda na hora), aporte, rendimento, resgate, aplicacao ou outras.
  */
 export async function classificarTransacaoAction(formData: FormData) {
+  await exigirEquipe();
   const transacaoId = String(formData.get("transacao_id") ?? "");
   const extratoId = String(formData.get("extrato_id") ?? "");
   const classificacao = String(formData.get("classificacao") ?? "");
@@ -286,6 +300,7 @@ export async function classificarTransacaoAction(formData: FormData) {
 }
 
 export async function ignorarTransacaoAction(formData: FormData) {
+  await exigirEquipe();
   const transacaoId = String(formData.get("transacao_id") ?? "");
   const extratoId = String(formData.get("extrato_id") ?? "");
   if (!transacaoId) return;
@@ -313,6 +328,7 @@ export async function ignorarTransacaoAction(formData: FormData) {
 }
 
 export async function criarDespesaDaTransacaoAction(formData: FormData) {
+  await exigirEquipe();
   const transacaoId = String(formData.get("transacao_id") ?? "");
   const extratoId = String(formData.get("extrato_id") ?? "");
   const contaBancariaId = String(formData.get("conta_bancaria_id") ?? "") || null;
@@ -375,6 +391,7 @@ export async function criarDespesaDaTransacaoAction(formData: FormData) {
 }
 
 export async function aceitarVinculoAction(formData: FormData) {
+  await exigirEquipe();
   const transacaoId = String(formData.get("transacao_id") ?? "");
   const despesaId = String(formData.get("despesa_id") ?? "");
   const extratoId = String(formData.get("extrato_id") ?? "");
@@ -389,6 +406,7 @@ export async function aceitarVinculoAction(formData: FormData) {
 
 /** Aceita de uma vez todas as sugestoes (mesmo valor, data diferente) do extrato, acertando as datas. */
 export async function aceitarTodasSugestoesAction(formData: FormData) {
+  await exigirEquipe();
   const extratoId = String(formData.get("extrato_id") ?? "");
   if (!extratoId) return;
 
@@ -408,6 +426,7 @@ export async function aceitarTodasSugestoesAction(formData: FormData) {
 }
 
 export async function apagarRegraAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
   await apagarRegra(id);
@@ -415,6 +434,7 @@ export async function apagarRegraAction(formData: FormData) {
 }
 
 export async function atualizarRegraAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const acao = String(formData.get("acao") ?? "");
   if (!id || (acao !== "ignorar" && acao !== "lancar")) return;

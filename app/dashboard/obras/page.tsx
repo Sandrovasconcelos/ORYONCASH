@@ -138,7 +138,7 @@ export default async function ObrasPage() {
         <div>
           <p className="text-sm font-semibold text-brand-black">Obras</p>
           <p className="mt-1 text-xs text-brand-gray-500">
-            Cadastre, acompanhe e edite as obras que recebem lançamentos do WhatsApp.
+            Abra uma obra para gerenciar seus projetos, documentos, clientes e financeiro.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -186,7 +186,7 @@ export default async function ObrasPage() {
           <div className="border-b border-brand-gray-300/60 px-5 py-4">
             <p className="text-sm font-semibold text-brand-black">Tabela de obras</p>
             <p className="mt-1 text-xs text-brand-gray-500">
-              A obra é o primeiro cadastro do fluxo. Depois dela vêm orçamento, etapas e lançamentos.
+              Selecione a obra para acessar seus projetos e documentos.
             </p>
           </div>
 
@@ -217,9 +217,9 @@ export default async function ObrasPage() {
                     >
                       <td className="mb-2 block w-full md:mb-0 md:table-cell md:px-5 md:py-4">
                         <Link
-                          href={`/dashboard/despesas?obra=${obra.id}`}
+                          href={`/dashboard/obras/${obra.id}`}
                           className="group inline-block"
-                          title="Ver lançamentos desta obra"
+                          title="Abrir obra e seus projetos"
                         >
                           <p className="font-semibold text-brand-black group-hover:text-brand-red group-hover:underline">
                             {obra.nome}
@@ -262,6 +262,14 @@ export default async function ObrasPage() {
                       </td>
                       <td className="block w-full border-t border-brand-gray-300/60 pt-3 text-right md:table-cell md:border-0 md:px-5 md:py-4">
                         <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                          <Link
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-brand-sm border border-brand-gray-300 bg-white text-brand-gray-700 transition-colors hover:border-brand-gray-400 hover:bg-brand-gray-100 hover:text-brand-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-gray-700"
+                            href={`/dashboard/obras/${obra.id}`}
+                            title="Projetos e documentos"
+                            aria-label={`Projetos e documentos de ${obra.nome}`}
+                          >
+                            <ActionIcon name="folder" />
+                          </Link>
                           <CadastroModal
                             titulo="Editar obra"
                             descricao="Atualize nome, orçamento e status da obra."

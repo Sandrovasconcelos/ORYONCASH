@@ -1,4 +1,5 @@
 "use server";
+import {exigirEquipe} from '@/lib/portal/equipe';
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -17,6 +18,7 @@ function atualizarTelas() {
 
 /** Cadastra a venda e gera as parcelas (entrada + N mensais); opcionalmente marca as primeiras como ja pagas. */
 export async function criarVendaAction(formData: FormData) {
+  await exigirEquipe();
   const cliente = String(formData.get("cliente_nome") ?? "").trim().slice(0, 120);
   const valorTotal = parseValorBR(String(formData.get("valor_total") ?? "0")) ?? 0;
   if (!cliente || valorTotal <= 0) return;
@@ -81,6 +83,7 @@ export async function criarVendaAction(formData: FormData) {
 }
 
 export async function atualizarVendaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const cliente = String(formData.get("cliente_nome") ?? "").trim().slice(0, 120);
   const valorTotal = parseValorBR(String(formData.get("valor_total") ?? "0")) ?? 0;
@@ -108,6 +111,7 @@ export async function atualizarVendaAction(formData: FormData) {
 
 /** Exclui a venda; as entradas do extrato que estavam ligadas a ela voltam a ficar sem classificacao. */
 export async function excluirVendaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
   const supabase = await createClient();
@@ -124,6 +128,7 @@ export async function excluirVendaAction(formData: FormData) {
 }
 
 export async function receberParcelaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const data = String(formData.get("recebido_em") ?? "");
   const valor = parseValorBR(String(formData.get("valor_recebido") ?? "0")) ?? 0;
@@ -146,6 +151,7 @@ export async function receberParcelaAction(formData: FormData) {
 
 /** So desfaz recebimento manual; o que veio da conciliacao se desfaz la (Desvincular). */
 export async function desfazerRecebimentoAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
   const supabase = await createClient();
@@ -162,6 +168,7 @@ export async function desfazerRecebimentoAction(formData: FormData) {
 }
 
 export async function atualizarParcelaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const vencimento = String(formData.get("vencimento") ?? "");
   const valor = parseValorBR(String(formData.get("valor") ?? "0")) ?? 0;
@@ -173,6 +180,7 @@ export async function atualizarParcelaAction(formData: FormData) {
 }
 
 export async function excluirParcelaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
   const supabase = await createClient();
@@ -187,6 +195,7 @@ export async function excluirParcelaAction(formData: FormData) {
 }
 
 export async function adicionarParcelaAction(formData: FormData) {
+  await exigirEquipe();
   const vendaId = String(formData.get("venda_id") ?? "");
   const vencimento = String(formData.get("vencimento") ?? "");
   const valor = parseValorBR(String(formData.get("valor") ?? "0")) ?? 0;

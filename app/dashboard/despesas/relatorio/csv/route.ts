@@ -1,3 +1,4 @@
+import {exigirEquipe} from '@/lib/portal/equipe';
 import { NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { rotuloOrigem } from "@/lib/origem";
@@ -11,6 +12,7 @@ function csvCell(value: unknown) {
 }
 
 export async function GET(request: NextRequest) {
+  await exigirEquipe();
   const params = request.nextUrl.searchParams;
   const supabase = createAdminClient();
 

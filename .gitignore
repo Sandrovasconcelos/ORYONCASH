@@ -1,7 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -41,5 +41,17 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-.vercel
-.env*
+# Configuração local, sessões e arquivos financeiros exportados
+.mcp.json
+.agents/
+.claude/
+.codex/
+.aws/
+/outputs/
+/supabase/.temp/
+/lib/portal/iluminar-budget.json
+/lib/portal/iluminar-pipes.json
+
+# Gerados a partir das fontes e dependências travadas
+/public/bim/
+/public/leitor-pdf/

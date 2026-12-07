@@ -10,6 +10,7 @@ import {
 } from "./queries";
 import { formatBRL } from "./format";
 import { CAMPO_IDS, RECORRENCIA_IDS } from "./states";
+import { getObrasVisiveisWhatsapp } from "@/lib/whatsapp/verify";
 
 /**
  * Lista numerada em texto simples - sem limite de 10 itens como as
@@ -22,7 +23,7 @@ function formatarListaNumerada(itens: { nome: string }[]): string {
 }
 
 export async function sendListObras(to: string) {
-  const obras = await listObrasAtivas();
+  const obras = await listObrasAtivas(to);
   await sendText(
     to,
     `🏗️ *Selecione a obra*\n\n${formatarListaNumerada(obras)}\n\nResponda com o número ou digite o nome.`
@@ -30,10 +31,12 @@ export async function sendListObras(to: string) {
 }
 
 export async function sendListObrasParaRelatorio(to: string) {
-  const obras = await listObrasAtivas();
+  const obras = await listObrasAtivas(to);
+  const obrasPermitidas = await getObrasVisiveisWhatsapp(to);
+  const todasPermitidas = obrasPermitidas === null;
   await sendText(
     to,
-    `📄 *Relatório de despesas — qual obra?*\n\n0. Todas as obras\n${formatarListaNumerada(obras)}\n\nResponda com o número ou digite o nome.`
+    `📄 *Relatório de despesas — qual obra?*\n\n${todasPermitidas ? "0. Todas as obras\n" : ""}${formatarListaNumerada(obras)}\n\nResponda com o número ou digite o nome.`
   );
 }
 
@@ -80,7 +83,7 @@ export async function sendListMateriaisParaDespesa(to: string) {
 }
 
 export async function sendListDespesasRecentes(to: string) {
-  const despesas = await listDespesasRecentes(10);
+  const despesas = await listDespesasRecentes(10, to);
   await sendList(to, {
     headerText: "🧾 Últimos lançamentos",
     bodyText:
@@ -103,7 +106,7 @@ export async function sendListDespesasRecentes(to: string) {
  * lancamento nao esta entre os 10 mais recentes.
  */
 export async function sendListDespesasBusca(to: string, termo: string) {
-  const despesas = await buscarDespesasPorTexto(termo, 10);
+  const despesas = await buscarDespesasPorTexto(termo, 10, to);
   await sendList(to, {
     headerText: "🔎 Resultado da busca",
     bodyText: `Encontrei ${despesas.length} lançamento(s) com "${termo}". Toque no certo.`,
@@ -121,7 +124,7 @@ export async function sendListDespesasBusca(to: string, termo: string) {
 }
 
 export async function sendListObrasParaContaAPagar(to: string) {
-  const obras = await listObrasAtivas();
+  const obras = await listObrasAtivas(to);
   await sendText(
     to,
     `🏗️ *Qual obra?*\n\n0. 🏢 Sem obra (Administrativo)\n${formatarListaNumerada(obras)}\n\nResponda com o número ou digite o nome.`

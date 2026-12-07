@@ -62,21 +62,20 @@ export default async function ConciliacaoDetalhePage({
   // preenche esse campo, entao restringir so a mesma conta do extrato
   // deixava a lista vazia quase sempre ("nenhum lancamento pra vincular")
   // mesmo com o lancamento certo existindo no sistema.
-  const { data: despesasCandidatas } = extrato.conta_bancaria_id
-    ? await supabase
-        .from("despesas")
-        .select("id, descricao, valor, data, conta_bancaria_id, obras(nome), categorias(nome)")
-        .or(`conta_bancaria_id.eq.${extrato.conta_bancaria_id},conta_bancaria_id.is.null`)
-        .is("deleted_at", null)
-        .order("data", { ascending: false })
-        .limit(200)
-    : await supabase
-        .from("despesas")
-        .select("id, descricao, valor, data, conta_bancaria_id, obras(nome), categorias(nome)")
-        .is("conta_bancaria_id", null)
-        .is("deleted_at", null)
-        .order("data", { ascending: false })
-        .limit(200);
+  const contaId = extrato.conta_bancaria_id;
+  const carregarPagina = (de: number) => {
+    const consulta = supabase.from("despesas")
+      .select("id, descricao, valor, data, conta_bancaria_id, obras(nome), categorias(nome), fornecedores(nome)")
+      .is("deleted_at", null);
+    return (contaId ? consulta.or(`conta_bancaria_id.eq.${contaId},conta_bancaria_id.is.null`) : consulta.is("conta_bancaria_id", null))
+      .order("data", { ascending: false }).order("id").range(de, de + 499).throwOnError();
+  };
+  const despesasCandidatas = (await carregarPagina(0)).data ?? [];
+  while (despesasCandidatas.length && despesasCandidatas.length % 500 === 0) {
+    const pagina = (await carregarPagina(despesasCandidatas.length)).data ?? [];
+    if (!pagina.length) break;
+    despesasCandidatas.push(...pagina);
+  }
 
   const pendentes = (transacoes ?? []).filter((t) => t.status === "pendente" && t.tipo === "debito");
   const totalPendente = pendentes.reduce((soma, t) => soma + t.valor, 0);
@@ -90,6 +89,30 @@ export default async function ConciliacaoDetalhePage({
   // Nota com varios itens = um pagamento so no banco: o vinculo vale pra nota toda.
   const idsJaVinculados = await expandirParaNota(idsLigados);
   const notasPorDespesa = await carregarNotas([...idsLigados, ...(despesasCandidatas ?? []).map((d) => d.id)]);
+  const inicio = extrato.periodo_inicio, fim = extrato.periodo_fim;
+  const podeConferir = Boolean(contaId && inicio && fim && extrato.status === "concluido");
+  const semDebito = [];
+  if (podeConferir && contaId && inicio && fim) {
+    // Considere também os outros extratos da conta: o débito pode cair em outro mês.
+    const ligados = new Set<string>();
+    for (let de = 0; ; de += 500) {
+      const { data } = await supabase.from("extrato_transacoes")
+        .select("despesa_id, extratos_bancarios!inner(conta_bancaria_id)")
+        .eq("extratos_bancarios.conta_bancaria_id", contaId).eq("tipo", "debito")
+        .eq("status", "conciliado").not("despesa_id", "is", null)
+        .order("id").range(de, de + 499).throwOnError();
+      for (const t of data) if (t.despesa_id) ligados.add(t.despesa_id);
+      if (data.length < 500) break;
+    }
+    const vistas = new Set<string>();
+    for (const d of despesasCandidatas) {
+      if (d.conta_bancaria_id !== contaId || d.data < inicio || d.data > fim) continue;
+      const nota = notasPorDespesa.get(d.id);
+      if (ligados.has(d.id) || (nota && (vistas.has(nota.chave) || nota.membros.some(m => ligados.has(m))))) continue;
+      if (nota) vistas.add(nota.chave);
+      semDebito.push({ ...d, valor: nota?.total ?? d.valor });
+    }
+  }
   const jaMostrada = new Set<string>();
   const candidatasDisponiveis = (despesasCandidatas ?? [])
     .filter((d) => !idsJaVinculados.has(d.id))
@@ -101,6 +124,9 @@ export default async function ConciliacaoDetalhePage({
       return [{ ...d, valor: nota.total, descricao: `Nota com ${nota.membros.length} itens${d.descricao ? ` (ex.: ${d.descricao})` : ""}` }];
     });
 
+  const listaCompleta = Boolean(transacoes?.length && transacoes.length === extrato.total_transacoes);
+  const ignoradas = (transacoes ?? []).filter(t => t.status === "ignorado").length;
+  const completo = podeConferir && listaCompleta && !semDebito.length && transacoes!.every(t => t.status === "conciliado");
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-3">
@@ -121,15 +147,13 @@ export default async function ConciliacaoDetalhePage({
             {extrato.created_by ? ` por ${extrato.created_by}` : ""}
           </p>
         </div>
-        {extrato.status === "concluido" && (
-          <div className="shrink-0 rounded-card border border-black/5 bg-white px-4 py-3 text-center shadow-card">
-            <p className="text-lg font-black text-brand-black">
-              {extrato.total_conciliadas}/{extrato.total_transacoes}
-            </p>
-            <p className="text-[10px] font-bold uppercase tracking-wide text-brand-gray-500">conciliadas</p>
-          </div>
-        )}
       </div>
+      {extrato.status === "concluido" && (
+        <section className={`rounded-card border-l-4 p-4 shadow-card ${completo ? "border-emerald-700 bg-emerald-50 text-emerald-900" : "border-amber-600 bg-amber-50 text-amber-950"}`}>
+          <h2 className="text-xl font-black">{completo ? "✓ 100% conciliado" : !podeConferir || !listaCompleta ? "Conferência incompleta" : pendentes.length || entradasPendentes.length || semDebito.length ? "Conciliação com pendências" : "Extrato com movimentos ignorados"}</h2>
+          <p className="mt-1 text-sm">{completo ? "Todas as movimentações estão conciliadas nos dois sentidos para esta conta e período." : `Banco: ${pendentes.length + entradasPendentes.length} pendente(s) · Oryon Cash: ${podeConferir ? semDebito.length + " sem débito vinculado" : "não conferido"} · Ignorados: ${ignoradas}`}</p>
+        </section>
+      )}
 
       {extrato.status === "erro" && (
         <div className="rounded-card border border-status-danger/30 bg-status-danger/10 p-5 text-sm text-brand-gray-700 shadow-card">
@@ -145,6 +169,19 @@ export default async function ConciliacaoDetalhePage({
         </div>
       )}
 
+      {podeConferir && (
+        <details className="rounded-card bg-white p-4 shadow-card">
+          <summary className="cursor-pointer font-bold">
+            Oryon Cash → banco: {semDebito.length} lançamento(s) sem débito vinculado · {formatBRL(semDebito.reduce((s, d) => s + d.valor, 0))}
+          </summary>
+          <p className="my-3 text-sm">Despesas desta conta no período do extrato. Um item aqui não significa pagamento ausente: pode faltar o vínculo, ou o pagamento pode estar em outro período ainda não importado. Despesas sem conta informada não entram nesta conferência.</p>
+          {semDebito.map(d => <div key={d.id} className="flex flex-wrap gap-3 border-t py-2 text-sm">
+            <span>{formatDataBrasil(d.data)}</span><strong>{formatBRL(d.valor)}</strong>
+            <span>{[d.fornecedores?.nome, d.descricao, d.obras?.nome].filter(Boolean).join(" · ")}</span>
+            <Link className="text-brand-red underline" href={`/dashboard/despesas?data=${d.data}`}>Ver lançamentos do dia</Link>
+          </div>)}
+        </details>
+      )}
       {entradasPendentes.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-danger/30 bg-status-danger/10 p-4 text-sm text-brand-gray-700 shadow-card">
           <p>
@@ -257,7 +294,9 @@ export default async function ConciliacaoDetalhePage({
                       {t.tipo === "credito" ? "+" : "-"} {formatBRL(t.valor)}
                     </td>
                     <td className="mb-2 block w-full md:mb-0 md:table-cell md:whitespace-nowrap md:px-4 md:py-3">
-                      {classe ? (
+                      {t.status === "conciliado" ? (
+                        <span className="inline-block rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white">✓ Conciliado</span>
+                      ) : classe ? (
                         <span
                           className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                             t.tipo === "credito" ? "bg-status-success/15 text-status-success" : "bg-status-info/15 text-status-info"

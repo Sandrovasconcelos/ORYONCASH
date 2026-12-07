@@ -174,7 +174,7 @@ function Logo({ compact = false }: { compact?: boolean }) {
         height={250}
         priority
         sizes={compact ? "34px" : "86px"}
-        className={compact ? "h-8 w-9 object-contain" : "h-[86px] w-[91px] object-contain"}
+        className={compact ? "h-8 w-9 object-contain" : "h-[86px] w-[91px] object-contain md:[@media(max-height:36rem)]:hidden"}
       />
       <Image
         src="/oryoncash-wordmark-oficial.png"
@@ -183,9 +183,9 @@ function Logo({ compact = false }: { compact?: boolean }) {
         height={67}
         priority
         sizes={compact ? "122px" : "222px"}
-        className={compact ? "mt-1 h-auto w-[122px] object-contain" : "mt-4 h-auto w-[222px] object-contain"}
+        className={compact ? "mt-1 h-auto w-[122px] object-contain" : "mt-4 h-auto w-[222px] object-contain md:[@media(max-height:36rem)]:mt-0"}
       />
-      <span className={compact ? "sr-only" : "mt-2 text-[9px] font-extrabold uppercase tracking-[0.18em] text-[#8f949d]"}>
+      <span className={compact ? "sr-only" : "mt-2 text-[9px] font-extrabold uppercase tracking-[0.18em] text-[#8f949d] md:[@media(max-height:36rem)]:hidden"}>
         Controle financeiro
       </span>
     </span>
@@ -204,7 +204,7 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
     navegacao?.origem === pathname ? navegacao.destino : null;
 
   return (
-    <nav aria-label="Navegação principal" className="flex flex-1 flex-col gap-4 overflow-y-auto">
+    <nav aria-label="Navegação principal" className="flex flex-1 flex-col gap-4 overflow-y-auto md:[@media(max-height:36rem)]:flex-none md:[@media(max-height:36rem)]:overflow-visible">
       {NAV_GROUPS.map((grupo) => (
         <div key={grupo.titulo ?? "principal"} className="flex flex-col gap-1">
           {grupo.titulo && (
@@ -307,7 +307,7 @@ export function Sidebar() {
         aria-label="Menu principal"
         className={
           (aberto ? "translate-x-0" : "-translate-x-full") +
-          " fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col gap-6 bg-[#111317] p-[17px_14px] text-white shadow-[12px_0_34px_rgba(0,0,0,.08)] transition-transform md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0"
+          " fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col gap-6 bg-[#111317] p-[17px_14px] text-white shadow-[12px_0_34px_rgba(0,0,0,.08)] transition-transform md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0 md:[@media(max-height:36rem)]:gap-3 md:[@media(max-height:36rem)]:overflow-y-auto"
         }
       >
         <div className="hidden border-b border-white/[.08] px-2 pb-4 md:block">

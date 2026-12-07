@@ -1,9 +1,11 @@
+import {exigirEquipe} from '@/lib/portal/equipe';
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { googleConfigurado, urlDeAutorizacao } from "@/lib/google/oauth";
 
 /** Comeca a conexao com o Google Drive (so com o login do painel). */
 export async function GET(request: Request) {
+  await exigirEquipe();
   const supabase = await createClient();
   const {
     data: { user },

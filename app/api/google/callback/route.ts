@@ -1,3 +1,4 @@
+import {exigirEquipe} from '@/lib/portal/equipe';
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { trocarCodigo } from "@/lib/google/oauth";
@@ -5,6 +6,7 @@ import { salvarConexao } from "@/lib/google/drive";
 
 /** Volta do Google com o codigo de autorizacao: guarda o token e leva de volta pra tela Arquivos. */
 export async function GET(request: NextRequest) {
+  await exigirEquipe();
   const destino = (resultado: string) => NextResponse.redirect(new URL(`/dashboard/arquivos?google=${resultado}`, request.url));
 
   const supabase = await createClient();

@@ -1,3 +1,4 @@
+import {exigirEquipe} from '@/lib/portal/equipe';
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buscarDadosRelatorio, type FiltrosRelatorio } from "@/lib/relatorio/dados";
@@ -5,6 +6,7 @@ import { gerarRelatorioPdfBuffer } from "@/lib/relatorio/pdf";
 import { formatDataHoraBrasil } from "@/lib/format-date";
 
 export async function GET(request: NextRequest) {
+  await exigirEquipe();
   const supabase = await createClient();
   const {
     data: { user },

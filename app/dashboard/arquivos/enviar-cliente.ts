@@ -14,7 +14,8 @@ export type ExtrasDoEnvio = { nome?: string; validade?: string; avisar?: number;
 export async function enviarArquivoParaBiblioteca(
   file: File,
   campos: CamposDeEnvio,
-  extras: ExtrasDoEnvio = {}
+  extras: ExtrasDoEnvio = {},
+  progresso?: (percentual:number)=>void
 ): Promise<{ ok: true } | { erro: string }> {
   const preparo = await prepararUploadArquivoAction(file.name, file.type, file.size, campos);
   if ("erro" in preparo) return { erro: preparo.erro };
@@ -22,8 +23,13 @@ export async function enviarArquivoParaBiblioteca(
   const dados = new FormData();
   if (preparo.modo === "drive") {
     try {
-      const res = await fetch(preparo.url, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
-      const corpo = res.ok ? ((await res.json()) as { id?: string }) : null;
+      const corpo = await new Promise<{id?:string}>((resolve,reject)=>{
+        const xhr=new XMLHttpRequest();xhr.open('PUT',preparo.url);xhr.setRequestHeader('Content-Type',file.type||'application/octet-stream');
+        xhr.upload.onprogress=e=>{if(e.lengthComputable)progresso?.(Math.round(e.loaded/e.total*100));};
+        xhr.onerror=()=>reject(Error('Conexão interrompida'));xhr.onabort=()=>reject(Error('Envio cancelado'));
+        xhr.onload=()=>{if(xhr.status<200||xhr.status>=300){reject(Error('Falha no Drive'));return;}try{resolve(JSON.parse(xhr.responseText));}catch{reject(Error('Resposta inválida'));}};
+        xhr.send(file);
+      });
       if (!corpo?.id) return { erro: "O Google Drive não aceitou o envio." };
       dados.set("drive_file_id", corpo.id);
     } catch {

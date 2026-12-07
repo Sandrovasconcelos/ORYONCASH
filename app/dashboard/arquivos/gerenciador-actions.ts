@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AreaArquivo } from "@/lib/arquivos/tipos";
@@ -15,7 +16,9 @@ async function usuarioLogado(): Promise<string | null> {
   const {
     data: { user },
   } = await (await createClient()).auth.getUser();
-  return user?.email ?? null;
+  if(!user)return null;
+  const {data:operador}=await (await createClient()).rpc('portal_eh_operador');
+  return operador?user.email??null:null;
 }
 
 type LinhaDoArquivo = {
@@ -173,8 +176,10 @@ export async function excluirVariosAction(formData: FormData) {
   if (!(await usuarioLogado())) return;
   const arquivos = await carregarArquivosPorIds(idsDoFormulario(formData));
   if (arquivos.length === 0) return;
-  await (await createClient()).from("arquivos").delete().in("id", arquivos.map((a) => a.id));
-  for (const a of arquivos) {
+  const { data: removidos, error: exclusaoErro } = await (await createClient()).from("arquivos").delete().in("id", arquivos.map((a) => a.id)).select("id");
+  if (exclusaoErro) redirect("/dashboard/arquivos?exclusao=preservado");
+  const idsRemovidos = new Set((removidos ?? []).map((a) => a.id));
+  for (const a of arquivos.filter((a) => idsRemovidos.has(a.id))) {
     if (a.storage_bucket === BUCKET_DRIVE) {
       await apagarNoDrive(a.storage_path).catch((e) => console.error("Erro ao apagar no Drive:", e));
     } else if (a.storage_path.startsWith("arquivos/")) {

@@ -1,4 +1,5 @@
 export type ActionIconName =
+  | "folder"
   | "edit"
   | "layers"
   | "receipt"
@@ -25,6 +26,7 @@ export type ActionIconName =
 
 export function ActionIcon({ name }: { name: ActionIconName }) {
   const paths = {
+    folder: <path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />,
     edit: (
       <>
         <path d="M12 20h9" />

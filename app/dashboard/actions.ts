@@ -1,4 +1,5 @@
 "use server";
+import {exigirEquipe} from '@/lib/portal/equipe';
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -62,6 +63,7 @@ function isTipoDocumentoComprovante(tipo: string): tipo is TipoDocumentoComprova
 }
 
 export async function getAutorNomeDashboard() {
+  await exigirEquipe();
   const supabase = await createClient();
   const {
     data: { user },
@@ -229,6 +231,7 @@ async function anexarArquivoContrato(input: {
 }
 
 export async function excluirArquivoContratoAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -262,12 +265,14 @@ export async function excluirArquivoContratoAction(formData: FormData) {
 }
 
 export async function signOutAction() {
+  await exigirEquipe();
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
 }
 
 export async function createObraAction(formData: FormData) {
+  await exigirEquipe();
   const nome = String(formData.get("nome") ?? "").trim();
   const orcamentoTotal = parseValorBR(String(formData.get("orcamento") ?? "0")) ?? 0;
   if (!nome) return;
@@ -295,6 +300,7 @@ export async function createObraAction(formData: FormData) {
 }
 
 export async function updateObraAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const nome = String(formData.get("nome") ?? "").trim();
   const orcamentoTotal = parseValorBR(String(formData.get("orcamento") ?? "0")) ?? 0;
@@ -335,6 +341,7 @@ export async function updateObraAction(formData: FormData) {
 }
 
 export async function moveObraToTrashAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const motivo = String(formData.get("motivo") ?? "").trim() || null;
   if (!id) return;
@@ -375,6 +382,7 @@ export async function moveObraToTrashAction(formData: FormData) {
 }
 
 export async function restoreObraFromTrashAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -413,6 +421,7 @@ export async function restoreObraFromTrashAction(formData: FormData) {
 }
 
 export async function permanentlyDeleteObraAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -444,6 +453,7 @@ export async function permanentlyDeleteObraAction(formData: FormData) {
 }
 
 export async function createEtapaAction(formData: FormData) {
+  await exigirEquipe();
   const obraId = String(formData.get("obra_id") ?? "");
   const nome = String(formData.get("nome") ?? "").trim();
   const ordem = Number(formData.get("ordem") ?? 0) || 1;
@@ -479,6 +489,7 @@ export async function createEtapaAction(formData: FormData) {
 }
 
 export async function updateEtapaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const obraId = String(formData.get("obra_id") ?? "");
   const nome = String(formData.get("nome") ?? "").trim();
@@ -525,6 +536,7 @@ export async function salvarDistribuicaoEtapaMesAction(input: {
   duracaoDias: number;
   observacao: string | null;
 }): Promise<{ ok: boolean; error?: string }> {
+  await exigirEquipe();
   if (!input.etapaId || !input.mes) {
     return { ok: false, error: "Dados incompletos." };
   }
@@ -567,6 +579,7 @@ export async function salvarDistribuicaoEtapaMesAction(input: {
 }
 
 export async function deleteEtapaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const motivo = String(formData.get("motivo") ?? "").trim() || null;
   if (!id) return;
@@ -602,6 +615,7 @@ export async function deleteEtapaAction(formData: FormData) {
 }
 
 export async function copiarEtapasAction(formData: FormData) {
+  await exigirEquipe();
   const obraOrigemId = String(formData.get("obra_origem_id") ?? "");
   const obrasDestino = formData
     .getAll("obra_destino_id")
@@ -653,6 +667,7 @@ export async function copiarEtapasAction(formData: FormData) {
 }
 
 export async function createMaterialAction(formData: FormData) {
+  await exigirEquipe();
   const nome = String(formData.get("nome") ?? "").trim();
   const categoriaId = String(formData.get("categoria_id") ?? "") || null;
   if (!nome) return;
@@ -679,6 +694,7 @@ export async function createMaterialAction(formData: FormData) {
 }
 
 export async function createCategoriaAction(formData: FormData) {
+  await exigirEquipe();
   const nome = String(formData.get("nome") ?? "").trim();
   const usaEtapa = formData.get("usa_etapa") === "on";
   if (!nome) return;
@@ -708,6 +724,7 @@ export async function createCategoriaAction(formData: FormData) {
 }
 
 export async function updateCategoriaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const nome = String(formData.get("nome") ?? "").trim();
   const usaEtapa = formData.get("usa_etapa") === "on";
@@ -741,6 +758,7 @@ export async function updateCategoriaAction(formData: FormData) {
 }
 
 export async function deleteCategoriaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const motivo = String(formData.get("motivo") ?? "").trim() || null;
   if (!id) return;
@@ -781,6 +799,7 @@ export async function deleteCategoriaAction(formData: FormData) {
 }
 
 export async function updateMaterialAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const nome = String(formData.get("nome") ?? "").trim();
   const categoriaId = String(formData.get("categoria_id") ?? "") || null;
@@ -815,6 +834,7 @@ export async function updateMaterialAction(formData: FormData) {
 }
 
 export async function deleteMaterialAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const motivo = String(formData.get("motivo") ?? "").trim() || null;
   if (!id) return;
@@ -854,6 +874,7 @@ export async function deleteMaterialAction(formData: FormData) {
 }
 
 export async function createFornecedorAction(formData: FormData) {
+  await exigirEquipe();
   const nome = String(formData.get("nome") ?? "").trim();
   const contato = String(formData.get("contato") ?? "").trim() || null;
   const cnpj = String(formData.get("cnpj") ?? "").trim() || null;
@@ -895,6 +916,7 @@ export async function createFornecedorAction(formData: FormData) {
 }
 
 export async function updateFornecedorAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -944,6 +966,7 @@ export async function updateFornecedorAction(formData: FormData) {
 }
 
 export async function updateFornecedorModalAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -993,6 +1016,7 @@ export async function updateFornecedorModalAction(formData: FormData) {
 }
 
 export async function deleteFornecedorAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const motivo = String(formData.get("motivo") ?? "").trim() || null;
   if (!id) return;
@@ -1032,6 +1056,7 @@ export async function deleteFornecedorAction(formData: FormData) {
 }
 
 export async function createDespesaAction(formData: FormData) {
+  await exigirEquipe();
   const obraId = String(formData.get("obra_id") ?? "") || null;
   const categoriaId = String(formData.get("categoria_id") ?? "");
   const valor = parseValorBR(String(formData.get("valor") ?? "0")) ?? 0;
@@ -1086,6 +1111,7 @@ export async function createDespesaAction(formData: FormData) {
 }
 
 export async function updateDespesaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -1170,6 +1196,7 @@ export async function reclassificarComprovanteDespesaAction(
   tipoDocumento: string,
   formData: FormData
 ) {
+  await exigirEquipe();
   const despesaId = String(formData.get("despesa_id") ?? "");
 
   if (!comprovanteId || !despesaId || !isTipoDocumentoComprovante(tipoDocumento)) {
@@ -1215,6 +1242,7 @@ export async function excluirComprovanteDespesaAction(
   comprovanteId: string,
   formData: FormData
 ) {
+  await exigirEquipe();
   const despesaId = String(formData.get("despesa_id") ?? "");
   if (!comprovanteId) return;
 
@@ -1254,6 +1282,7 @@ export async function excluirComprovanteDespesaAction(
 }
 
 export async function anexarComprovanteDespesaAction(formData: FormData) {
+  await exigirEquipe();
   const despesaId = String(formData.get("despesa_id") ?? "");
   const tipoDocumento = String(
     formData.get("anexar_comprovante") ?? formData.get("tipo_documento") ?? ""
@@ -1286,6 +1315,7 @@ export async function anexarComprovanteDespesaAction(formData: FormData) {
 }
 
 export async function deleteDespesaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const motivo = String(formData.get("motivo") ?? "").trim() || null;
   if (!id) return;
@@ -1323,6 +1353,7 @@ export async function deleteDespesaAction(formData: FormData) {
 }
 
 export async function restoreFromTrashAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const tipo = String(formData.get("tipo") ?? "");
   if (!id || !isTipoLixeira(tipo)) return;
@@ -1361,6 +1392,7 @@ export async function restoreFromTrashAction(formData: FormData) {
 }
 
 export async function permanentlyDeleteFromTrashAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const tipo = String(formData.get("tipo") ?? "");
   if (!id || !isTipoLixeira(tipo)) return;
@@ -1405,6 +1437,7 @@ function normalizarContato(bruto: string): string {
 }
 
 export async function createNumeroAction(formData: FormData) {
+  await exigirEquipe();
   const telefone = normalizarContato(String(formData.get("telefone") ?? ""));
   const nome = String(formData.get("nome") ?? "").trim();
   if (!telefone || !nome) return;
@@ -1426,6 +1459,7 @@ export async function createNumeroAction(formData: FormData) {
 }
 
 export async function updateNumeroAction(formData: FormData) {
+  await exigirEquipe();
   const telefone = String(formData.get("telefone") ?? "");
   const nome = String(formData.get("nome") ?? "").trim();
   if (!telefone || !nome) return;
@@ -1453,7 +1487,76 @@ export async function updateNumeroAction(formData: FormData) {
   revalidatePath("/dashboard/numeros");
 }
 
+export async function updateNumeroObrasAction(formData: FormData) {
+  await exigirEquipe();
+  const telefone = String(formData.get("telefone") ?? "");
+  const limitar = String(formData.get("modo") ?? "todas") === "selecionadas";
+  if (!telefone) return;
+
+  const supabase = await createClient();
+  const { data: usuario } = await supabase
+    .from("usuarios_whatsapp")
+    .select("nome, limitar_obras")
+    .eq("telefone", telefone)
+    .maybeSingle();
+  if (!usuario) return;
+
+  const obrasSelecionadas = [...new Set(formData.getAll("obraIds").map(String))];
+  const { data: obrasValidas } = limitar && obrasSelecionadas.length
+    ? await supabase.from("obras").select("id, nome").in("id", obrasSelecionadas).eq("status", "ativa").is("deleted_at", null)
+    : { data: [] as { id: string; nome: string }[] };
+
+  if (limitar) {
+    // Ative a restrição antes de trocar os vínculos: uma falha intermediária
+    // deixa o usuário sem obras, nunca temporariamente com acesso ampliado.
+    const { error: erroRestricao } = await supabase
+      .from("usuarios_whatsapp")
+      .update({ limitar_obras: true })
+      .eq("telefone", telefone);
+    if (erroRestricao) throw erroRestricao;
+  }
+
+  const { error: erroExclusao } = await supabase
+    .from("usuarios_whatsapp_obras")
+    .delete()
+    .eq("telefone", telefone);
+  if (erroExclusao) throw erroExclusao;
+
+  const obras = obrasValidas ?? [];
+  if (limitar && obras.length) {
+    const { error } = await supabase.from("usuarios_whatsapp_obras").insert(
+      obras.map((obra) => ({ telefone, obra_id: obra.id }))
+    );
+    if (error) throw error;
+  }
+
+  if (!limitar) {
+    const { error } = await supabase
+      .from("usuarios_whatsapp")
+      .update({ limitar_obras: false })
+      .eq("telefone", telefone);
+    if (error) throw error;
+  }
+
+  const autorNome = await getAutorNomeDashboard();
+  const resumoObras = limitar
+    ? obras.map((obra) => obra.nome).join(", ") || "nenhuma obra"
+    : "todas as obras";
+  await registrarAtividade({
+    tipo: "edicao",
+    entidade: "usuario_whatsapp",
+    origem: "dashboard",
+    autorNome,
+    resumo: `Acesso por obra de ${usuario.nome} atualizado por ${autorNome}: ${resumoObras}`,
+    dadosAntes: { limitar_obras: usuario.limitar_obras },
+    dadosDepois: { limitar_obras: limitar, obras: obras.map((obra) => obra.nome) },
+  });
+
+  revalidatePath("/dashboard/numeros");
+}
+
 export async function toggleNumeroAtivoAction(formData: FormData) {
+  await exigirEquipe();
   const telefone = String(formData.get("telefone") ?? "");
   const ativo = String(formData.get("ativo") ?? "") === "true";
   if (!telefone) return;
@@ -1485,6 +1588,7 @@ export async function toggleNumeroAtivoAction(formData: FormData) {
 }
 
 export async function deleteNumeroAction(formData: FormData) {
+  await exigirEquipe();
   const telefone = String(formData.get("telefone") ?? "");
   if (!telefone) return;
 
@@ -1511,6 +1615,7 @@ export async function deleteNumeroAction(formData: FormData) {
 }
 
 export async function updateConfiguracaoNotificacaoAction(formData: FormData) {
+  await exigirEquipe();
   const numeroWhatsapp = normalizarContato(String(formData.get("numero_whatsapp") ?? "")) || null;
 
   const supabase = await createClient();
@@ -1530,6 +1635,7 @@ export async function updateConfiguracaoNotificacaoAction(formData: FormData) {
 }
 
 export async function testarNotificacaoAction() {
+  await exigirEquipe();
   const resultado = await enviarNotificacaoDiaria();
   revalidatePath("/dashboard/configuracoes");
 
@@ -1540,6 +1646,7 @@ export async function testarNotificacaoAction() {
 }
 
 export async function enviarRelatorioPdfWhatsAppAction(formData: FormData) {
+  await exigirEquipe();
   const filtros: FiltrosRelatorio = {
     obra: String(formData.get("obra") ?? "") || undefined,
     categoria: String(formData.get("categoria") ?? "") || undefined,
@@ -1590,6 +1697,7 @@ export type ImportarOrcamentoResultado =
 export async function importarOrcamentoAction(
   formData: FormData
 ): Promise<ImportarOrcamentoResultado> {
+  await exigirEquipe();
   const obraId = String(formData.get("obra_id") ?? "");
   const arquivo = formData.get("arquivo") as File | null;
 
@@ -1637,6 +1745,7 @@ export async function importarOrcamentoAction(
 // ---------- Módulo de Qualidade ----------
 
 export async function createChecklistTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const nome = String(formData.get("nome") ?? "").trim();
   const descricao = String(formData.get("descricao") ?? "").trim() || null;
   if (!nome) return;
@@ -1663,6 +1772,7 @@ export async function createChecklistTemplateAction(formData: FormData) {
 }
 
 export async function updateChecklistTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const nome = String(formData.get("nome") ?? "").trim();
   const descricao = String(formData.get("descricao") ?? "").trim() || null;
@@ -1694,6 +1804,7 @@ export async function updateChecklistTemplateAction(formData: FormData) {
 }
 
 export async function deleteChecklistTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -1727,6 +1838,7 @@ export async function deleteChecklistTemplateAction(formData: FormData) {
 }
 
 export async function createChecklistItemAction(formData: FormData) {
+  await exigirEquipe();
   const templateId = String(formData.get("template_id") ?? "");
   const descricao = String(formData.get("descricao") ?? "").trim();
   const critico = formData.get("critico") === "on";
@@ -1756,6 +1868,7 @@ export async function createChecklistItemAction(formData: FormData) {
 }
 
 export async function deleteChecklistItemAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const templateId = String(formData.get("template_id") ?? "");
   if (!id) return;
@@ -1790,6 +1903,7 @@ export async function deleteChecklistItemAction(formData: FormData) {
  * fragmentado demais.
  */
 export async function salvarConfiguracaoEtapaAction(formData: FormData) {
+  await exigirEquipe();
   const etapaId = String(formData.get("etapa_id") ?? "");
   if (!etapaId) return;
 
@@ -1888,6 +2002,7 @@ async function atualizarPercentualEDataConclusao(
 }
 
 export async function criarTarefaEtapaAction(formData: FormData) {
+  await exigirEquipe();
   const etapaId = String(formData.get("etapa_id") ?? "");
   const descricao = String(formData.get("descricao") ?? "").trim();
   if (!etapaId || !descricao) return;
@@ -1906,6 +2021,7 @@ export async function criarTarefaEtapaAction(formData: FormData) {
 }
 
 export async function atualizarStatusTarefaAction(formData: FormData) {
+  await exigirEquipe();
   const tarefaId = String(formData.get("tarefa_id") ?? "");
   const etapaId = String(formData.get("etapa_id") ?? "");
   const statusBruto = String(formData.get("status") ?? "");
@@ -1935,6 +2051,7 @@ export async function atualizarStatusTarefaAction(formData: FormData) {
  * concluida automaticamente; apagar a data volta pra pendente.
  */
 export async function atualizarDataConclusaoTarefaAction(formData: FormData) {
+  await exigirEquipe();
   const tarefaId = String(formData.get("tarefa_id") ?? "");
   const etapaId = String(formData.get("etapa_id") ?? "");
   if (!tarefaId || !etapaId) return;
@@ -1950,6 +2067,7 @@ export async function atualizarDataConclusaoTarefaAction(formData: FormData) {
 }
 
 export async function deleteTarefaEtapaAction(formData: FormData) {
+  await exigirEquipe();
   const tarefaId = String(formData.get("tarefa_id") ?? "");
   const etapaId = String(formData.get("etapa_id") ?? "");
   if (!tarefaId || !etapaId) return;
@@ -1963,6 +2081,7 @@ export async function deleteTarefaEtapaAction(formData: FormData) {
 }
 
 export async function updateTarefaEtapaAction(formData: FormData) {
+  await exigirEquipe();
   const tarefaId = String(formData.get("tarefa_id") ?? "");
   const descricao = String(formData.get("descricao") ?? "").trim();
   if (!tarefaId || !descricao) return;
@@ -2013,6 +2132,7 @@ const PESO_RESULTADO: Record<string, number> = {
 };
 
 export async function iniciarInspecaoAction(formData: FormData) {
+  await exigirEquipe();
   const etapaId = String(formData.get("etapa_id") ?? "");
   const templateId = String(formData.get("template_id") ?? "");
   const observacao = String(formData.get("observacao") ?? "").trim() || null;
@@ -2102,6 +2222,7 @@ export async function iniciarInspecaoAction(formData: FormData) {
 // ---------- Cronograma e Medições ----------
 
 export async function prepararMedicaoAction(formData: FormData) {
+  await exigirEquipe();
   const obraId = String(formData.get("obra_id") ?? "");
   const categoriaId = String(formData.get("categoria_id") ?? "");
   const periodoInicio = String(formData.get("periodo_inicio") ?? "");
@@ -2187,6 +2308,7 @@ export async function prepararMedicaoAction(formData: FormData) {
 }
 
 export async function updateMedicaoAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const categoriaId = String(formData.get("categoria_id") ?? "");
   const periodoInicio = String(formData.get("periodo_inicio") ?? "");
@@ -2226,6 +2348,7 @@ export async function updateMedicaoAction(formData: FormData) {
 }
 
 export async function apagarMedicaoAction(formData: FormData) {
+  await exigirEquipe();
   const medicaoId = String(formData.get("id") ?? "");
   if (!medicaoId) return;
 
@@ -2292,6 +2415,7 @@ export async function apagarMedicaoAction(formData: FormData) {
 }
 
 export async function aprovarMedicaoAction(formData: FormData) {
+  await exigirEquipe();
   const medicaoId = String(formData.get("id") ?? "");
   if (!medicaoId) return;
 
@@ -2320,6 +2444,7 @@ export async function aprovarMedicaoAction(formData: FormData) {
 }
 
 export async function registrarPagamentoMedicaoAction(formData: FormData) {
+  await exigirEquipe();
   const medicaoId = String(formData.get("id") ?? "");
   if (!medicaoId) return;
 
@@ -2392,6 +2517,7 @@ export async function registrarPagamentoMedicaoAction(formData: FormData) {
 }
 
 export async function aprovarEPagarMedicaoAction(formData: FormData) {
+  await exigirEquipe();
   const medicaoId = String(formData.get("id") ?? "");
   if (!medicaoId) return;
 
@@ -2483,6 +2609,7 @@ export async function aprovarEPagarMedicaoAction(formData: FormData) {
 }
 
 export async function upsertOrcamentoMaterialEtapaAction(formData: FormData) {
+  await exigirEquipe();
   const etapaId = String(formData.get("etapa_id") ?? "");
   const materialId = String(formData.get("material_id") ?? "");
   const quantidadeOrcada = parseValorBR(String(formData.get("quantidade_orcada") ?? "0"));
@@ -2519,6 +2646,7 @@ export async function upsertOrcamentoMaterialEtapaAction(formData: FormData) {
 }
 
 export async function deleteOrcamentoMaterialEtapaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -2529,6 +2657,7 @@ export async function deleteOrcamentoMaterialEtapaAction(formData: FormData) {
 }
 
 export async function liberarPagamentoEtapaAction(formData: FormData) {
+  await exigirEquipe();
   const etapaId = String(formData.get("etapa_id") ?? "");
   const categoriaIdInformada = String(formData.get("categoria_id") ?? "") || null;
   if (!etapaId) return;
@@ -2665,6 +2794,7 @@ function subtrairDiaISO(dataISO: string): string {
 }
 
 export async function createCronogramaTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const nome = String(formData.get("nome") ?? "").trim();
   const descricao = String(formData.get("descricao") ?? "").trim() || null;
   if (!nome) return;
@@ -2691,6 +2821,7 @@ export async function createCronogramaTemplateAction(formData: FormData) {
 }
 
 export async function updateCronogramaTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const nome = String(formData.get("nome") ?? "").trim();
   const descricao = String(formData.get("descricao") ?? "").trim() || null;
@@ -2722,6 +2853,7 @@ export async function updateCronogramaTemplateAction(formData: FormData) {
 }
 
 export async function deleteCronogramaTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -2752,6 +2884,7 @@ export async function deleteCronogramaTemplateAction(formData: FormData) {
 }
 
 export async function createFaseTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const templateId = String(formData.get("template_id") ?? "");
   const nome = String(formData.get("nome") ?? "").trim();
   const mesInicio = Number(formData.get("mes_inicio") ?? 0) || 1;
@@ -2783,6 +2916,7 @@ export async function createFaseTemplateAction(formData: FormData) {
 }
 
 export async function deleteFaseTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const templateId = String(formData.get("template_id") ?? "");
   if (!id) return;
@@ -2811,6 +2945,7 @@ export async function deleteFaseTemplateAction(formData: FormData) {
 }
 
 export async function createAtividadeTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const faseId = String(formData.get("fase_id") ?? "");
   const templateId = String(formData.get("template_id") ?? "");
   const descricao = String(formData.get("descricao") ?? "").trim();
@@ -2839,6 +2974,7 @@ export async function createAtividadeTemplateAction(formData: FormData) {
 }
 
 export async function deleteAtividadeTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const templateId = String(formData.get("template_id") ?? "");
   if (!id) return;
@@ -2867,6 +3003,7 @@ export async function deleteAtividadeTemplateAction(formData: FormData) {
 }
 
 export async function aplicarCronogramaTemplateAction(formData: FormData) {
+  await exigirEquipe();
   const obraId = String(formData.get("obra_id") ?? "");
   const templateId = String(formData.get("template_id") ?? "");
   if (!obraId || !templateId) return;
@@ -2948,6 +3085,7 @@ export async function aplicarCronogramaTemplateAction(formData: FormData) {
 }
 
 export async function removerCronogramaObraAction(formData: FormData) {
+  await exigirEquipe();
   const obraId = String(formData.get("obra_id") ?? "");
   if (!obraId) return;
 
@@ -2974,6 +3112,7 @@ export async function removerCronogramaObraAction(formData: FormData) {
 }
 
 export async function atualizarStatusAtividadeAction(formData: FormData) {
+  await exigirEquipe();
   const atividadeId = String(formData.get("atividade_id") ?? "");
   const status = String(formData.get("status") ?? "");
   if (!atividadeId || !["a_fazer", "em_andamento", "concluida"].includes(status)) return;
@@ -2993,6 +3132,7 @@ export async function atualizarStatusAtividadeAction(formData: FormData) {
 // ---------- Contratos de fornecedor ----------
 
 export async function createContratoFornecedorAction(formData: FormData) {
+  await exigirEquipe();
   const obraId = String(formData.get("obra_id") ?? "");
   const fornecedorId = String(formData.get("fornecedor_id") ?? "");
   const etapaId = String(formData.get("etapa_id") ?? "").trim() || null;
@@ -3043,6 +3183,7 @@ export async function createContratoFornecedorAction(formData: FormData) {
 }
 
 export async function updateContratoFornecedorAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const fornecedorId = String(formData.get("fornecedor_id") ?? "");
   const etapaId = String(formData.get("etapa_id") ?? "").trim() || null;
@@ -3058,19 +3199,30 @@ export async function updateContratoFornecedorAction(formData: FormData) {
     .eq("id", id)
     .maybeSingle();
 
-  const depois = { fornecedor_id: fornecedorId, etapa_id: etapaId, categoria_id: categoriaId, descricao, valor_contrato: valorContrato };
+  if (!antes) throw new Error("Contrato indisponível.");
+  const path = String(formData.get("arquivo_path") ?? "");
+  let documento = {};
+  if (path) {
+    const prefixo = `contratos/${antes.id}/`;
+    if (!path.startsWith(prefixo) || !/^[a-f0-9-]{36}\.(pdf|docx?)$/.test(path.slice(prefixo.length))) {
+      throw new Error("Arquivo inválido.");
+    }
+    const { data, error } = await supabase.storage.from("comprovantes").info(path);
+    if (error || !data || !MIME_TYPES_CONTRATO.has(data.contentType ?? "") || !data.size || data.size > TAMANHO_MAXIMO_ARQUIVO_BYTES) {
+      throw new Error("Arquivo indisponível ou inválido.");
+    }
+    documento = { arquivo_storage_path: path, arquivo_nome: String(formData.get("arquivo_nome") || "Contrato"), arquivo_mime_type: data.contentType };
+  }
+  const depois = { fornecedor_id: fornecedorId, etapa_id: etapaId, categoria_id: categoriaId, descricao, valor_contrato: valorContrato, ...documento };
   const { error: updateError } = await supabase.from("contratos_fornecedor").update(depois).eq("id", id);
   if (updateError?.message.toLowerCase().includes("categoria_id")) {
     const { categoria_id: _categoriaIdIgnorada, ...semCategoria } = depois;
     void _categoriaIdIgnorada;
-    await supabase.from("contratos_fornecedor").update(semCategoria).eq("id", id);
-  }
+    await supabase.from("contratos_fornecedor").update(semCategoria).eq("id", id).select("id").single().throwOnError();
+  } else if (updateError) throw updateError;
 
   const arquivo = formData.get("arquivo");
   if (arquivo instanceof File && arquivo.size > 0) {
-    if (antes?.arquivo_storage_path) {
-      await supabase.storage.from("comprovantes").remove([antes.arquivo_storage_path]);
-    }
     await anexarArquivoContrato({ supabase, contratoId: id, arquivo });
   }
 
@@ -3090,6 +3242,7 @@ export async function updateContratoFornecedorAction(formData: FormData) {
 }
 
 export async function deleteContratoFornecedorAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -3123,6 +3276,7 @@ export async function deleteContratoFornecedorAction(formData: FormData) {
 // ---------- Contas bancárias ----------
 
 export async function createContaBancariaAction(formData: FormData) {
+  await exigirEquipe();
   const nome = String(formData.get("nome") ?? "").trim();
   const banco = String(formData.get("banco") ?? "").trim() || null;
   const agencia = String(formData.get("agencia") ?? "").trim() || null;
@@ -3160,6 +3314,7 @@ export async function createContaBancariaAction(formData: FormData) {
 }
 
 export async function updateContaBancariaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   const nome = String(formData.get("nome") ?? "").trim();
   const banco = String(formData.get("banco") ?? "").trim() || null;
@@ -3206,6 +3361,7 @@ export async function updateContaBancariaAction(formData: FormData) {
 }
 
 export async function deleteContaBancariaAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 

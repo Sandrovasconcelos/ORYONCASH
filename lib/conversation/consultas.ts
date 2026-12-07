@@ -5,6 +5,7 @@ import { hojeNoBrasil } from "./queries";
 import { candidatosPorPista } from "./agruparPorNome";
 import { periodosComparativos, type Intervalo, type TipoPeriodoComparativo } from "./periodosComparativos";
 import { descreverVariacao, percentualDoOrcamento } from "./consultasTexto";
+import { getObrasVisiveisWhatsapp } from "@/lib/whatsapp/verify";
 
 const PAGINA = 1000;
 
@@ -32,12 +33,13 @@ function trecho(i: Intervalo): string {
 
 export async function responderOrcamento(to: string, termoObra: string | null): Promise<void> {
   const supabase = createAdminClient();
+  const obrasPermitidas = await getObrasVisiveisWhatsapp(to);
   const { data: obrasBrutas } = await supabase
     .from("obras")
     .select("id, nome, orcamento_total, status")
     .is("deleted_at", null)
     .limit(500);
-  let obras = obrasBrutas ?? [];
+  let obras = (obrasBrutas ?? []).filter((obra) => obrasPermitidas === null || obrasPermitidas.includes(obra.id));
 
   if (termoObra) {
     const achadas = candidatosPorPista(obras, termoObra);
@@ -130,18 +132,16 @@ export async function responderOrcamento(to: string, termoObra: string | null): 
 
 // -------------------------------------------------------------- comparativo
 
-async function gastosDoIntervalo(intervalo: Intervalo) {
+async function gastosDoIntervalo(intervalo: Intervalo, obrasPermitidas: string[] | null) {
   const supabase = createAdminClient();
-  const linhas = await lerTudo((de, ate) =>
-    supabase
+  let query = supabase
       .from("despesas")
       .select("valor, categorias(nome)")
       .is("deleted_at", null)
       .gte("data", intervalo.inicio)
-      .lte("data", intervalo.fim)
-      .order("id")
-      .range(de, ate)
-  );
+      .lte("data", intervalo.fim);
+  if (obrasPermitidas !== null) query = query.in("obra_id", obrasPermitidas);
+  const linhas = await lerTudo((de, ate) => query.order("id").range(de, ate));
   const porCategoria = new Map<string, number>();
   let total = 0;
   for (const l of linhas) {
@@ -154,7 +154,11 @@ async function gastosDoIntervalo(intervalo: Intervalo) {
 
 export async function responderComparativo(to: string, tipo: TipoPeriodoComparativo): Promise<void> {
   const c = periodosComparativos(hojeNoBrasil(), tipo);
-  const [atual, anterior] = await Promise.all([gastosDoIntervalo(c.atual), gastosDoIntervalo(c.anterior)]);
+  const obrasPermitidas = await getObrasVisiveisWhatsapp(to);
+  const [atual, anterior] = await Promise.all([
+    gastosDoIntervalo(c.atual, obrasPermitidas),
+    gastosDoIntervalo(c.anterior, obrasPermitidas),
+  ]);
 
   let texto =
     `📊 *Gastos: ${c.rotuloAtual.toLowerCase()} × ${c.rotuloAnterior.toLowerCase()}* (mesmo trecho)\n\n` +
@@ -180,14 +184,16 @@ export async function responderComparativo(to: string, tipo: TipoPeriodoComparat
 
 export async function responderContasAPagar(to: string): Promise<void> {
   const supabase = createAdminClient();
-  const contas = await lerTudo((de, ate) =>
-    supabase
+  const obrasPermitidas = await getObrasVisiveisWhatsapp(to);
+  let query = supabase
       .from("contas_a_pagar")
-      .select("descricao, valor, data_vencimento")
+      .select("descricao, valor, data_vencimento, obra_id")
       .eq("status", "pendente")
       .is("deleted_at", null)
-      .order("data_vencimento")
-      .range(de, ate)
+      .order("data_vencimento");
+  if (obrasPermitidas !== null) query = query.in("obra_id", obrasPermitidas);
+  const contas = await lerTudo((de, ate) =>
+    query.range(de, ate)
   );
 
   if (contas.length === 0) {

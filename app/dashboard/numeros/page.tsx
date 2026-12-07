@@ -4,6 +4,7 @@ import {
   deleteNumeroAction,
   toggleNumeroAtivoAction,
   updateNumeroAction,
+  updateNumeroObrasAction,
 } from "../actions";
 import { ActionIcon } from "../action-icon";
 import { CadastroModal } from "../cadastro-modal";
@@ -16,10 +17,22 @@ export default async function NumerosPage() {
   const supabase = await createClient();
   const { data: usuarios } = await supabase
     .from("usuarios_whatsapp")
-    .select("telefone, nome, ativo, created_at")
+    .select("telefone, nome, ativo, limitar_obras, created_at")
     .order("created_at", { ascending: false });
 
+  const [{ data: obras }, { data: permissoes }] = await Promise.all([
+    supabase.from("obras").select("id, nome").eq("status", "ativa").is("deleted_at", null).order("nome"),
+    supabase.from("usuarios_whatsapp_obras").select("telefone, obra_id"),
+  ]);
+
   const lista = usuarios ?? [];
+  const obrasDisponiveis = obras ?? [];
+  const obrasPorUsuario = new Map<string, Set<string>>();
+  for (const permissao of permissoes ?? []) {
+    const atuais = obrasPorUsuario.get(permissao.telefone) ?? new Set<string>();
+    atuais.add(permissao.obra_id);
+    obrasPorUsuario.set(permissao.telefone, atuais);
+  }
   const ativos = lista.filter((u) => u.ativo).length;
 
   return (
@@ -74,17 +87,18 @@ export default async function NumerosPage() {
         <div className="oc-section-header">
           <p className="text-sm font-semibold text-brand-black">Tabela de acessos</p>
           <p className="mt-1 text-xs text-brand-gray-500">
-            Usuários ativos podem registrar despesas, obras e cadastros pelo fluxo do WhatsApp.
+            Escolha quais obras cada usuário pode consultar pelo WhatsApp. A regra também vale para buscas pelo nome.
           </p>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="oc-table min-w-[780px]">
+          <table className="oc-table min-w-[920px]">
             <thead>
               <tr>
                 <th>Usuário</th>
                 <th>Telefone</th>
                 <th>Status</th>
+                <th>Obras no WhatsApp</th>
                 <th>Cadastrado</th>
                 <th className="text-right">Ações</th>
               </tr>
@@ -108,11 +122,50 @@ export default async function NumerosPage() {
                       {u.ativo ? "Ativo" : "Inativo"}
                     </span>
                   </td>
+                  <td data-th="Obras no WhatsApp">
+                    <p className="font-medium text-brand-gray-700">
+                      {u.limitar_obras
+                        ? `${obrasPorUsuario.get(u.telefone)?.size ?? 0} selecionada(s)`
+                        : "Todas as obras"}
+                    </p>
+                  </td>
                   <td data-th="Cadastrado" className="text-brand-gray-500">
                     {new Date(u.created_at).toLocaleDateString("pt-BR")}
                   </td>
                   <td className="oc-td-acoes">
                     <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                      <CadastroModal
+                        titulo={`Obras permitidas · ${u.nome}`}
+                        descricao="Defina se este usuário pode consultar todas as obras ou somente as selecionadas. Se limitar sem marcar nenhuma, nenhuma obra aparecerá para ele."
+                        botao="Obras"
+                        variante="secundario"
+                      >
+                        <form action={updateNumeroObrasAction} className="flex flex-col gap-4">
+                          <input type="hidden" name="telefone" value={u.telefone} />
+                          <label className="flex flex-col gap-1 text-sm text-brand-gray-700">
+                            Acesso a obras
+                            <select name="modo" defaultValue={u.limitar_obras ? "selecionadas" : "todas"} className="oc-input">
+                              <option value="todas">Todas as obras</option>
+                              <option value="selecionadas">Somente obras selecionadas</option>
+                            </select>
+                          </label>
+                          <div className="max-h-64 overflow-y-auto rounded-lg border border-brand-gray-200 p-3">
+                            {obrasDisponiveis.map((obra) => (
+                              <label key={obra.id} className="flex cursor-pointer items-center gap-2 border-b border-brand-gray-100 py-2 text-sm last:border-0">
+                                <input
+                                  type="checkbox"
+                                  name="obraIds"
+                                  value={obra.id}
+                                  defaultChecked={obrasPorUsuario.get(u.telefone)?.has(obra.id) ?? false}
+                                />
+                                <span>{obra.nome}</span>
+                              </label>
+                            ))}
+                            {obrasDisponiveis.length === 0 && <p className="text-sm text-brand-gray-500">Nenhuma obra ativa disponível.</p>}
+                          </div>
+                          <SubmitButton className="oc-button oc-button-primary">Salvar obras permitidas</SubmitButton>
+                        </form>
+                      </CadastroModal>
                       <CadastroModal
                         titulo="Editar número"
                         descricao="O telefone não pode ser alterado - para trocar o número, remova e autorize um novo."
@@ -154,7 +207,7 @@ export default async function NumerosPage() {
 
               {lista.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="oc-empty">
+                  <td colSpan={6} className="oc-empty">
                     Nenhum número autorizado ainda.
                   </td>
                 </tr>

@@ -66,6 +66,13 @@ por foto/áudio.
   foi ajustado várias vezes (cabeçalho, tabelas), mas não passou por uma
   auditoria formal de acessibilidade.
 
+## Pendência da conciliação — filtro de data em Lançamentos
+
+- Permitir digitar a data do lançamento em DD/MM/AAAA diretamente na listagem.
+  Com apenas a data inicial, filtrar aquele dia. Com data inicial e final,
+  incluir ambos os dias. Gerar o relatório com o mesmo período e os demais
+  filtros da lista, sem precisar navegar pelo calendário ou usar “Ver dia”.
+
 ## Fora de escopo por enquanto (decisão já tomada)
 
 - Multi-tenant / cobrança por plano (uso é pessoal, não produto vendido).

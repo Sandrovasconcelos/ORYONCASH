@@ -5,14 +5,17 @@ import { useState, useTransition } from "react";
 import { ActionIcon } from "../action-icon";
 import { AppModal } from "../app-modal";
 import { useFecharModal } from "../modal-context";
+import { AREAS } from "@/lib/arquivos/tipos";
 import { CLASSE_CAMPO, CLASSE_ROTULO } from "./estilos";
 import { criarPastaAction, excluirPastaVaziaAction, renomearPastaVaziaAction } from "./pastas-actions";
 
 /** Dentro do modal "Nova pasta": o nome da pasta, que nasce dentro do lugar que esta aberto. */
-export function NovaPastaForm({ area, pastaChave, dentroDe }: { area: string; pastaChave: string | null; dentroDe: string }) {
+/** `area` null = na tela inicial: a pessoa escolhe em qual das areas a pasta nasce. */
+export function NovaPastaForm({ area, pastaChave, dentroDe }: { area: string | null; pastaChave: string | null; dentroDe: string }) {
   const router = useRouter();
   const fechar = useFecharModal();
   const [nome, setNome] = useState("");
+  const [areaEscolhida, setAreaEscolhida] = useState("obra");
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, startTransition] = useTransition();
 
@@ -20,7 +23,7 @@ export function NovaPastaForm({ area, pastaChave, dentroDe }: { area: string; pa
     e.preventDefault();
     setErro(null);
     startTransition(async () => {
-      const r = await criarPastaAction({ area, pastaChave, nome });
+      const r = await criarPastaAction({ area: area ?? areaEscolhida, pastaChave, nome });
       if ("erro" in r) {
         setErro(r.erro);
         return;
@@ -33,8 +36,20 @@ export function NovaPastaForm({ area, pastaChave, dentroDe }: { area: string; pa
 
   return (
     <form onSubmit={criar} className="flex flex-col gap-4 text-left">
+      {!area && (
+        <label className={CLASSE_ROTULO}>
+          Em qual área?
+          <select value={areaEscolhida} onChange={(e) => setAreaEscolhida(e.target.value)} className={CLASSE_CAMPO}>
+            {AREAS.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className={CLASSE_ROTULO}>
-        Nome da pasta (dentro de {dentroDe})
+        Nome da pasta{area || pastaChave ? ` (dentro de ${dentroDe})` : ""}
         <input
           autoFocus
           value={nome}

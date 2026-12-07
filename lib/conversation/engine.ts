@@ -18,6 +18,7 @@ import { ESTADOS, MENU_IDS, CAMPO_IDS, TIPO_REMOVER_IDS, COMANDOS_CANCELAR, RECO
 import { sendMenuPrincipal } from "./menu";
 import { sendListPeriodoRelatorio, gerarEEnviarRelatorio } from "./relatorio";
 import { tentarRelatorioPorPergunta } from "./perguntaRelatorio";
+import { getObrasVisiveisWhatsapp } from "@/lib/whatsapp/verify";
 import { tentarAgenda } from "@/lib/agenda/servico";
 import {
   aplicarCorrecao,
@@ -244,13 +245,13 @@ async function resolverDespesaDaMensagem(
 }> {
   const despesaId = idSemPrefixo(message.replyId, "despesa:");
   if (despesaId) {
-    return { despesa: await findDespesaCompletaById(despesaId), jaRespondeu: false };
+    return { despesa: await findDespesaCompletaById(despesaId, from), jaRespondeu: false };
   }
   if (!message.text) return { despesa: null, jaRespondeu: false };
 
-  const candidatos = await buscarDespesasPorTexto(message.text);
+  const candidatos = await buscarDespesasPorTexto(message.text, 10, from);
   if (candidatos.length === 1) {
-    return { despesa: await findDespesaCompletaById(candidatos[0].id), jaRespondeu: false };
+    return { despesa: await findDespesaCompletaById(candidatos[0].id, from), jaRespondeu: false };
   }
   if (candidatos.length > 1) {
     await sendListDespesasBusca(from, message.text);
@@ -583,12 +584,16 @@ async function iniciarRelatorio(from: string) {
 async function handleRelatorioObra(from: string, message: IncomingMessage) {
   const texto = message.text?.trim().toLowerCase();
   if (texto === "0" || texto === "todas") {
+    if ((await getObrasVisiveisWhatsapp(from)) !== null) {
+      await sendListObrasParaRelatorio(from);
+      return;
+    }
     await saveSession(from, ESTADOS.RELATORIO_PERIODO, { obraId: "todas", obraNome: "Todas as obras" });
     await sendListPeriodoRelatorio(from);
     return;
   }
 
-  const obra = message.text ? await findObraPorTexto(message.text) : null;
+  const obra = message.text ? await findObraPorTexto(message.text, from) : null;
   if (!obra) {
     await sendListObrasParaRelatorio(from);
     return;
@@ -612,7 +617,7 @@ async function handleRelatorioPeriodo(from: string, message: IncomingMessage, se
 }
 
 async function iniciarVerResumo(from: string) {
-  const obras = await listObrasAtivas();
+  const obras = await listObrasAtivas(from);
 
   if (obras.length === 0) {
     await sendText(
@@ -636,7 +641,7 @@ async function iniciarVerResumo(from: string) {
 }
 
 async function enviarResumoObra(from: string, obraId: string) {
-  const resumo = await getObraResumo(obraId);
+  const resumo = await getObraResumo(obraId, from);
   if (!resumo) {
     await sendText(from, "🏗️ Não encontrei essa obra.");
     return;
@@ -655,9 +660,9 @@ async function enviarResumoObra(from: string, obraId: string) {
 async function handleResumoObra(from: string, message: IncomingMessage) {
   const obraId = idSemPrefixo(message.replyId, "obra:");
   const obra = obraId
-    ? await findObraById(obraId)
+    ? await findObraById(obraId, from)
     : message.text
-      ? await findObraPorTexto(message.text)
+      ? await findObraPorTexto(message.text, from)
       : null;
   if (!obra) {
     await sendListObras(from);
@@ -685,7 +690,7 @@ async function handleDespesaValor(from: string, message: IncomingMessage) {
     return;
   }
 
-  const obras = await listObrasAtivas();
+  const obras = await listObrasAtivas(from);
   if (obras.length === 0) {
     await sendText(
       from,
@@ -707,9 +712,9 @@ async function handleDespesaObra(
 ) {
   const obraId = idSemPrefixo(message.replyId, "obra:");
   const obra = obraId
-    ? await findObraById(obraId)
+    ? await findObraById(obraId, from)
     : message.text
-      ? await findObraPorTexto(message.text)
+      ? await findObraPorTexto(message.text, from)
       : null;
   if (!obra) {
     await sendListObras(from);
@@ -1460,7 +1465,7 @@ async function continuarProcessamentoNota(
   invoice: InvoiceData,
   comprovante: Dados["comprovante"] | undefined
 ) {
-  const obras = await listObrasAtivas();
+  const obras = await listObrasAtivas(from);
   if (obras.length === 0) {
     await sendText(
       from,
@@ -1677,7 +1682,7 @@ async function iniciarDespesaUnicaExtraida(
   },
   extras: { dados?: Partial<Dados>; titulo?: string } = {}
 ) {
-  const obras = await listObrasAtivas();
+  const obras = await listObrasAtivas(from);
   if (obras.length === 0) {
     await sendText(
       from,
@@ -1706,7 +1711,7 @@ async function iniciarDespesaUnicaExtraida(
 
   // Pistas ditas/digitadas ("costa 02", "material"): o que casar com um unico
   // cadastro ja vem preenchido e o fluxo so pergunta o que faltar.
-  const obra = pistas.obra ? await findObraPorPista(pistas.obra) : null;
+  const obra = pistas.obra ? await findObraPorPista(pistas.obra, from) : null;
   if (!obra) {
     await saveSession(from, ESTADOS.DESPESA_OBRA, dados);
     await sendText(from, `${resumo}\n\n🏗️ Em qual obra isso deve ser lançado?`);
@@ -1931,7 +1936,7 @@ async function handleAnexarPagamentoArquivo(
       dadosDepois: { despesaIds, comprovantePagamento, pagamentoExtraido },
     });
 
-    const despesasVinculadas = await Promise.all(despesaIds.map((id) => findDespesaCompletaById(id)));
+    const despesasVinculadas = await Promise.all(despesaIds.map((id) => findDespesaCompletaById(id, from)));
     const valorTotalVinculado = despesasVinculadas.reduce((soma, d) => soma + (d?.valor ?? 0), 0);
     notificarComprovantePagamentoAnexado({
       valor: valorTotalVinculado,
@@ -2003,9 +2008,9 @@ async function handleNotaAguardandoObra(
 ) {
   const obraId = idSemPrefixo(message.replyId, "obra:");
   const obra = obraId
-    ? await findObraById(obraId)
+    ? await findObraById(obraId, from)
     : message.text
-      ? await findObraPorTexto(message.text)
+      ? await findObraPorTexto(message.text, from)
       : null;
   if (!obra) {
     await sendListObras(from);
@@ -2259,7 +2264,7 @@ async function handleOrcamentoRecebido(from: string, media: IncomingMedia) {
     return;
   }
 
-  const obras = await listObrasAtivas();
+  const obras = await listObrasAtivas(from);
   if (obras.length === 0) {
     await sendText(
       from,
@@ -2290,9 +2295,9 @@ async function handleOrcamentoAguardandoObra(
 ) {
   const obraId = idSemPrefixo(message.replyId, "obra:");
   const obra = obraId
-    ? await findObraById(obraId)
+    ? await findObraById(obraId, from)
     : message.text
-      ? await findObraPorTexto(message.text)
+      ? await findObraPorTexto(message.text, from)
       : null;
   if (!obra) {
     await sendListObras(from);
@@ -2563,7 +2568,7 @@ async function handleContaAPagarObra(from: string, message: IncomingMessage, ses
     return;
   }
 
-  const obra = message.text ? await findObraPorTexto(message.text) : null;
+  const obra = message.text ? await findObraPorTexto(message.text, from) : null;
   if (!obra) {
     await sendListObrasParaContaAPagar(from);
     return;
@@ -2661,7 +2666,7 @@ async function finalizarContaAPagar(from: string, dados: Dados, avisarDiasAntes:
 // ---------- Corrigir Lançamento ----------
 
 async function iniciarCorrecaoLancamento(from: string) {
-  const despesas = await listDespesasRecentes(10);
+  const despesas = await listDespesasRecentes(10, from);
 
   if (despesas.length === 0) {
     await sendText(from, "📭 Nenhuma despesa registrada ainda.");
@@ -2728,7 +2733,7 @@ async function handleCorrigirSelecionandoCampo(
       await sendListCategorias(from);
       return;
     case CAMPO_IDS.ETAPA: {
-      const despesa = await findDespesaCompletaById(dados.despesaId!);
+      const despesa = await findDespesaCompletaById(dados.despesaId!, from);
       if (!despesa?.obraId) {
         await sendText(from, "📐 Essa despesa não tem obra vinculada, não há etapa pra definir.");
         await sendListCamposParaCorrigir(from);
@@ -2850,7 +2855,7 @@ async function handleCorrigirEtapaNova(
   session: Session
 ) {
   const dados = session.dados_coletados as Dados;
-  const despesa = await findDespesaCompletaById(dados.despesaId!);
+  const despesa = await findDespesaCompletaById(dados.despesaId!, from);
   if (!despesa?.obraId) {
     await sendText(from, "📐 Essa despesa não tem obra vinculada, não há etapa pra definir.");
     await resetSession(from);
@@ -3011,7 +3016,7 @@ async function handleRemoverTipo(from: string, message: IncomingMessage) {
   }
 
   const [obras, materiais, fornecedores] = await Promise.all([
-    tipo === "obra" ? listObrasAtivas() : Promise.resolve([]),
+    tipo === "obra" ? listObrasAtivas(from) : Promise.resolve([]),
     tipo === "material" ? listMateriais() : Promise.resolve([]),
     tipo === "fornecedor" ? listFornecedores() : Promise.resolve([]),
   ]);
@@ -3041,13 +3046,13 @@ async function handleRemoverSelecionandoItem(
 
   const item = itemId
     ? tipo === "obra"
-      ? await findObraById(itemId)
+      ? await findObraById(itemId, from)
       : tipo === "material"
         ? await findMaterialById(itemId)
         : await findFornecedorById(itemId)
     : message.text
       ? tipo === "obra"
-        ? await findObraPorTexto(message.text)
+        ? await findObraPorTexto(message.text, from)
         : tipo === "material"
           ? await findMaterialPorTexto(message.text)
           : await findFornecedorPorTexto(message.text)
@@ -3202,7 +3207,7 @@ export async function abrirAcaoDeDespesa(
   acao: "corrigir" | "anexar",
   despesaId: string
 ): Promise<void> {
-  const despesa = await findDespesaCompletaById(despesaId);
+  const despesa = await findDespesaCompletaById(despesaId, from);
   if (!despesa) {
     await sendText(from, "Não encontrei esse lançamento (pode ter sido excluído).");
     return;
@@ -3238,7 +3243,7 @@ export async function iniciarLancamentoDeTransacao(from: string, transacaoId: st
 
   const sugestao = (await sugerirLancamentos([transacao]).catch(() => new Map())).get(transacao.id);
   const [obra, categoria] = await Promise.all([
-    sugestao?.obraId ? findObraById(sugestao.obraId) : Promise.resolve(null),
+    sugestao?.obraId ? findObraById(sugestao.obraId, from) : Promise.resolve(null),
     sugestao?.categoriaId ? findCategoriaById(sugestao.categoriaId) : Promise.resolve(null),
   ]);
 

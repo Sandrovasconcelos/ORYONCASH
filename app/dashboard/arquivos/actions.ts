@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -11,14 +12,16 @@ import { caminhoNoDrive } from "@/lib/arquivos/pastaNoDrive";
 import { apagarNoDrive, BUCKET_DRIVE, driveDisponivel, moverNoDrive, prepararEnvioDoNavegador } from "@/lib/google/drive";
 
 const BUCKET = "comprovantes";
-const TAMANHO_MAXIMO_BYTES = 100 * 1024 * 1024;
+const TAMANHO_MAXIMO_BYTES = 1024 * 1024 * 1024;
 
 async function usuarioLogado(): Promise<string | null> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  return user?.email ?? null;
+  if(!user)return null;
+  const {data:operador}=await (await createClient()).rpc('portal_eh_operador');
+  return operador?user.email??null:null;
 }
 
 async function nomeDaObra(obraId: string | null): Promise<string | null> {
@@ -42,7 +45,7 @@ export async function prepararUploadArquivoAction(
   destino: DestinoDoEnvio
 ): Promise<{ modo: "drive"; url: string } | { modo: "supabase"; path: string; token: string } | { erro: string }> {
   if (!(await usuarioLogado())) return { erro: "Sessão expirada. Entre de novo." };
-  if (tamanho > TAMANHO_MAXIMO_BYTES) return { erro: "O arquivo passa de 100 MB." };
+  if (!Number.isSafeInteger(tamanho)||tamanho<=0||tamanho > TAMANHO_MAXIMO_BYTES) return { erro: "Envie um arquivo válido de até 1 GB." };
 
   if (await driveDisponivel()) {
     try {
@@ -59,10 +62,12 @@ export async function prepararUploadArquivoAction(
       });
       return { modo: "drive", url };
     } catch (error) {
-      console.error("Drive indisponivel no painel, usando o Supabase:", error);
+      console.error("Drive indisponivel no painel:", error);
+      if(destino.area === "obra")return {erro:"Não foi possível enviar ao Drive. Confira a conexão e tente novamente. O arquivo não foi enviado para outro armazenamento."};
     }
   }
 
+  if(destino.area === "obra")return {erro:"Conecte o Google Drive nas configurações para guardar os documentos da obra."};
   if (tamanho > 50 * 1024 * 1024) return { erro: "Sem o Google Drive conectado, o limite por arquivo é 50 MB." };
   const ano = new Date().getFullYear();
   const path = `arquivos/${ano}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${nomeSeguro(nomeArquivo, 40)}.${extensaoDoArquivo(mimeType, nomeArquivo)}`;
@@ -185,7 +190,8 @@ export async function excluirArquivoAction(formData: FormData) {
 
   const supabase = await createClient();
   const { data: arquivo } = await supabase.from("arquivos").select("storage_bucket, storage_path").eq("id", id).maybeSingle();
-  await supabase.from("arquivos").delete().eq("id", id);
+  const { data: removidos, error: exclusaoErro } = await supabase.from("arquivos").delete().eq("id", id).select("id");
+  if (exclusaoErro || !removidos?.some((a) => a.id === id)) redirect("/dashboard/arquivos?exclusao=preservado");
   if (arquivo?.storage_bucket === BUCKET_DRIVE) {
     // Vai pra lixeira do Drive (recuperavel por 30 dias).
     await apagarNoDrive(arquivo.storage_path).catch((e) => console.error("Erro ao apagar no Drive:", e));

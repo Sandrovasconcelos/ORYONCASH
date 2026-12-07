@@ -1,0 +1,5 @@
+import {NextRequest,NextResponse} from 'next/server';
+import {acessoVisita,headersVisita} from '@/lib/portal/visita';
+export async function GET(req:NextRequest){const s=await acessoVisita(req);if(!s)return NextResponse.json({erro:'Acesso encerrado.'},{status:401,headers:headersVisita});if(!s.link.evolucao)return NextResponse.json({registros:[]},{headers:headersVisita});
+ const {data,error}=await s.admin.from('portal_viewer_registros').select('id,tipo,titulo,modelos,dados,publicado,atualizado_em').eq('obra_id',s.obra.id).eq('tipo','evolucao').eq('publicado',true).eq('arquivado',false).order('atualizado_em',{ascending:false}).limit(501);if(error)return NextResponse.json({erro:'Consulta indisponível.'},{status:500,headers:headersVisita});
+ const registros=(data??[]).filter(r=>r.modelos.every(m=>s.documentos.some(d=>m.startsWith(d.visual_id+'::')))).map(r=>{const d=r.dados as Record<string,unknown>;return {...r,dados:{...d,responsavel:'',anexo:s.documentos.some(doc=>doc.id===d.anexo)?d.anexo:''}};});return NextResponse.json({registros:registros.slice(0,500),limite:registros.length>500},{headers:headersVisita});}

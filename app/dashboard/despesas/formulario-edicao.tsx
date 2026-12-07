@@ -1,3 +1,4 @@
+import { DocumentoPopup } from "./documento-popup";
 import Link from "next/link";
 import { formatBRL } from "@/lib/conversation/format";
 import { rotuloOrigem } from "@/lib/origem";
@@ -284,16 +285,15 @@ export function FormularioEdicao(props: FormularioEdicaoProps) {
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       {arquivo.url && (
-                        <Link
+                        <DocumentoPopup
                           href={arquivo.url}
-                          target="_blank"
-                          rel="noreferrer"
+                          titulo={grupo.titulo}
                           className="inline-flex h-10 w-10 items-center justify-center rounded-brand-sm border border-brand-gray-300 bg-white text-brand-gray-700 hover:border-brand-red/40 hover:text-brand-red"
                           aria-label={`Abrir ${grupo.titulo.toLowerCase()}`}
                           title="Abrir"
                         >
                           <ActionIcon name="file" />
-                        </Link>
+                        </DocumentoPopup>
                       )}
                       <button
                         type="submit"

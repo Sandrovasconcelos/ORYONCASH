@@ -31,7 +31,7 @@ import { lerConexao } from "@/lib/google/drive";
 
 export const dynamic = "force-dynamic";
 
-type Params = { area?: string; pasta?: string; tipo?: string; q?: string; google?: string };
+type Params = { area?: string; pasta?: string; tipo?: string; q?: string; google?: string; exclusao?: string };
 
 const AVISO_DO_GOOGLE: Record<string, string> = {
   ok: "Google Drive conectado! Os próximos arquivos já vão para o seu Drive.",
@@ -247,6 +247,7 @@ export default async function ArquivosPage({ searchParams }: { searchParams: Pro
   return (
     <ZonaDeUpload ativo={uploadAtivo} destino={camposDeEnvio} rotuloDoDestino={rotuloDoDestino}>
       <div className="flex flex-col gap-4 sm:gap-6">
+      {params.exclusao === "preservado" && <p role="alert" className="rounded-card border border-amber-300 bg-amber-50 p-4 text-sm">Exclusão não concluída. O arquivo foi preservado; ele pode estar vinculado ao histórico de revisões ou sua conta não ter permissão para excluí-lo.</p>}
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
           <div className="min-w-0">
             <h1 className="text-xl font-black text-brand-black">Arquivos</h1>
@@ -280,7 +281,7 @@ export default async function ArquivosPage({ searchParams }: { searchParams: Pro
             )}
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            {area && !params.tipo && !q && (
+            {!params.tipo && !q && (
               <CadastroModal
                 titulo="Nova pasta"
                 descricao={params.pasta ? "A subpasta fica dentro da pasta aberta e já pode receber arquivos." : "A pasta fica vazia, pronta pra receber arquivos (pelo site ou arrastando)."}
@@ -288,7 +289,7 @@ export default async function ArquivosPage({ searchParams }: { searchParams: Pro
                 variante="custom"
                 triggerClassName="oc-button oc-button-soft w-full sm:w-auto"
               >
-                <NovaPastaForm area={area} pastaChave={params.pasta ?? null} dentroDe={params.pasta ? (nomePastaAtual ?? "esta pasta") : rotuloDaArea(area)} />
+                <NovaPastaForm area={area} pastaChave={params.pasta ?? null} dentroDe={params.pasta ? (nomePastaAtual ?? "esta pasta") : area ? rotuloDaArea(area) : "uma das áreas"} />
               </CadastroModal>
             )}
             <CadastroModal

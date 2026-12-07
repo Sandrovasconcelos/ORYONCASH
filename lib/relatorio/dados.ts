@@ -7,6 +7,7 @@ const PALETA_GRUPOS_NOTA = ["#296dd1", "#7c3aed", "#bd7600", "#0f766e", "#c2185b
 
 export type FiltrosRelatorio = {
   obra?: string;
+  obras?: string[];
   categoria?: string;
   etapa?: string;
   material?: string;
@@ -120,6 +121,8 @@ export async function buscarDadosRelatorio(filtros: FiltrosRelatorio): Promise<D
     if (filtros.dataInicio) query = query.gte("data", filtros.dataInicio);
     if (filtros.dataFim) query = query.lte("data", filtros.dataFim);
   }
+
+  if (filtros.obras) query = query.in("obra_id", filtros.obras);
 
   const [{ data }, obraFiltro, categoriaFiltro, etapaFiltro, materialFiltro, fornecedorFiltro] =
     await Promise.all([

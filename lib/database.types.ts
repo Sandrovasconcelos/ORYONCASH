@@ -9,6 +9,23 @@ export type Json =
 export interface Database {
   public: {
     Tables: {
+portal_visita_eventos: {Row:{id:number;link_id:string;evento:string;criado_em:string};Insert:{id?:number;link_id:string;evento:string;criado_em?:string};Update:Partial<Database['public']['Tables']['portal_visita_eventos']['Insert']>;Relationships:[]};
+portal_visita_sessoes: {Row:{token_hash:string;link_id:string;expira_em:string};Insert:{token_hash:string;link_id:string;expira_em:string};Update:Partial<Database['public']['Tables']['portal_visita_sessoes']['Insert']>;Relationships:[]};
+portal_links_visita: {Row:{id:string;obra_id:string;titulo:string;token_hash:string;senha_hash:string;revisoes:string[];evolucao:boolean;download:boolean;expira_em:string;revogado:boolean;criado_por:string;criado_em:string;janela:string;tentativas:number};Insert:{id?:string;obra_id:string;titulo:string;token_hash:string;senha_hash:string;revisoes:string[];evolucao:boolean;download:boolean;expira_em:string;revogado?:boolean;criado_por:string;criado_em?:string;janela?:string;tentativas?:number};Update:Partial<Database['public']['Tables']['portal_links_visita']['Insert']>;Relationships:[]};
+portal_viewer_registros: {Row:{id:string;obra_id:string;tipo:string;titulo:string;modelos:string[];dados:Json;publicado:boolean;arquivado:boolean;criado_por:string;atualizado_em:string};Insert:{id?:string;obra_id:string;tipo:string;titulo:string;modelos:string[];dados:Json;publicado?:boolean;arquivado?:boolean;criado_por:string;atualizado_em?:string};Update:Partial<Database['public']['Tables']['portal_viewer_registros']['Insert']>;Relationships:[]};
+portal_modelos_alinhamento: {Row: {obra_id:string;modelo_id:string;transformacao:Json;}; Insert: {obra_id:string;modelo_id:string;transformacao:Json;}; Update: Partial<Database["public"]["Tables"]["portal_modelos_alinhamento"]["Insert"]>; Relationships: [];};
+portal_elemento_documentos: {Row: {obra_id:string;elemento:string;revisao_id:string;}; Insert: {obra_id:string;elemento:string;revisao_id:string;}; Update: Partial<Database["public"]["Tables"]["portal_elemento_documentos"]["Insert"]>; Relationships: [];};
+
+portal_contas: {Row: {usuario_id:string;cliente_id:string;created_at:string;}; Insert: {usuario_id:string;cliente_id:string;created_at?:string;}; Update: Partial<Database["public"]["Tables"]["portal_contas"]["Insert"]>; Relationships: [];};
+portal_publicacoes: {Row: {obra_id:string;resumo:string;progresso:number|null;orcamento:number|null;gastos:number|null;atualizado_em:string;}; Insert: {obra_id:string;resumo?:string;progresso?:number|null;orcamento?:number|null;gastos?:number|null;atualizado_em?:string;}; Update: Partial<Database["public"]["Tables"]["portal_publicacoes"]["Insert"]>; Relationships: [];};
+portal_versoes_publicadas: {Row: {revisao_id:string;publicado_em:string;}; Insert: {revisao_id:string;publicado_em?:string;}; Update: Partial<Database["public"]["Tables"]["portal_versoes_publicadas"]["Insert"]>; Relationships: [];};
+portal_visualizacoes: {Row: {revisao_id:string;arquivo_id:string;}; Insert: {revisao_id:string;arquivo_id:string;}; Update: Partial<Database["public"]["Tables"]["portal_visualizacoes"]["Insert"]>; Relationships: [];};
+
+      portal_clientes: {Row: {id:string; nome:string; email:string|null; telefone:string|null; ativo:boolean; created_at:string;}; Insert: {id?:string; nome:string; email?:string|null; telefone?:string|null; ativo?:boolean; created_at?:string;}; Update: Partial<Database["public"]["Tables"]["portal_clientes"]["Insert"]>; Relationships: [];};
+      portal_cliente_obras: {Row: {cliente_id:string; obra_id:string; created_at:string;}; Insert: {cliente_id:string; obra_id:string; created_at?:string;}; Update: Partial<Database["public"]["Tables"]["portal_cliente_obras"]["Insert"]>; Relationships: [];};
+      portal_documentos: {Row: {id:string; obra_id:string; titulo:string; disciplina:string; created_at:string;}; Insert: {id?:string; obra_id:string; titulo:string; disciplina?:string; created_at?:string;}; Update: Partial<Database["public"]["Tables"]["portal_documentos"]["Insert"]>; Relationships: [];};
+      portal_revisoes: {Row: {id:string; documento_id:string; arquivo_id:string; numero:number; observacao:string; criado_por:string; created_at:string;}; Insert: {id?:string; documento_id:string; arquivo_id:string; numero:number; observacao?:string; criado_por:string; created_at?:string;}; Update: Partial<Database["public"]["Tables"]["portal_revisoes"]["Insert"]>; Relationships: [];};
+
       obras: {
         Row: {
           id: string;
@@ -426,6 +443,7 @@ export interface Database {
           nome: string;
           ativo: boolean;
           dono: boolean;
+          limitar_obras: boolean;
           created_at: string;
         };
         Insert: {
@@ -433,11 +451,18 @@ export interface Database {
           nome: string;
           ativo?: boolean;
           dono?: boolean;
+          limitar_obras?: boolean;
           created_at?: string;
         };
         Update: Partial<
           Database["public"]["Tables"]["usuarios_whatsapp"]["Insert"]
         >;
+        Relationships: [];
+      };
+      usuarios_whatsapp_obras: {
+        Row: { telefone: string; obra_id: string; created_at: string };
+        Insert: { telefone: string; obra_id: string; created_at?: string };
+        Update: Partial<Database["public"]["Tables"]["usuarios_whatsapp_obras"]["Insert"]>;
         Relationships: [];
       };
       whatsapp_mensagens_processadas: {
@@ -1642,6 +1667,7 @@ export interface Database {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+portal_visita_tentar:{Args:{p_hash:string};Returns:boolean};portal_eh_operador:{Args:Record<string, never>;Returns:boolean};portal_registrar_revisao:{Args:{p_arquivo:string;p_titulo:string;p_disciplina:string;p_observacao:string;p_documento:string|null};Returns:string}};
   };
 }

@@ -1,3 +1,4 @@
+import { DocumentoPopup } from "./documento-popup";
 import Link from "next/link";
 import { Fragment } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -83,12 +84,16 @@ export default async function DespesasPage({
     material?: string;
     fornecedor?: string;
     data?: string;
+    dataInicio?: string;
+    dataFim?: string;
     busca?: string;
     pagina?: string;
     porPagina?: string;
   }>;
 }) {
   const params = await searchParams;
+  const inicio = params.dataInicio || params.data;
+  const fim = params.dataFim || inicio;
   const supabase = createAdminClient();
 
   const [
@@ -126,7 +131,8 @@ export default async function DespesasPage({
       if (params.etapa) queryCompleta = queryCompleta.eq("etapa_id", params.etapa);
       if (params.material) queryCompleta = queryCompleta.eq("material_id", params.material);
       if (params.fornecedor) queryCompleta = queryCompleta.eq("fornecedor_id", params.fornecedor);
-      if (params.data) queryCompleta = queryCompleta.eq("data", params.data);
+      if (inicio) queryCompleta = queryCompleta.gte("data", inicio);
+      if (fim) queryCompleta = queryCompleta.lte("data", fim);
 
       const resultadoCompleto = await queryCompleta;
       if (!resultadoCompleto.error) return resultadoCompleto;
@@ -147,7 +153,8 @@ export default async function DespesasPage({
       if (params.etapa) querySemQuantidade = querySemQuantidade.eq("etapa_id", params.etapa);
       if (params.material) querySemQuantidade = querySemQuantidade.eq("material_id", params.material);
       if (params.fornecedor) querySemQuantidade = querySemQuantidade.eq("fornecedor_id", params.fornecedor);
-      if (params.data) querySemQuantidade = querySemQuantidade.eq("data", params.data);
+      if (inicio) querySemQuantidade = querySemQuantidade.gte("data", inicio);
+      if (fim) querySemQuantidade = querySemQuantidade.lte("data", fim);
 
       const resultadoSemQuantidade = await querySemQuantidade;
       if (!resultadoSemQuantidade.error) {
@@ -178,7 +185,8 @@ export default async function DespesasPage({
       if (params.etapa) querySemContaBancaria = querySemContaBancaria.eq("etapa_id", params.etapa);
       if (params.material) querySemContaBancaria = querySemContaBancaria.eq("material_id", params.material);
       if (params.fornecedor) querySemContaBancaria = querySemContaBancaria.eq("fornecedor_id", params.fornecedor);
-      if (params.data) querySemContaBancaria = querySemContaBancaria.eq("data", params.data);
+      if (inicio) querySemContaBancaria = querySemContaBancaria.gte("data", inicio);
+      if (fim) querySemContaBancaria = querySemContaBancaria.lte("data", fim);
 
       const resultadoSemContaBancaria = await querySemContaBancaria;
       if (!resultadoSemContaBancaria.error) {
@@ -208,7 +216,8 @@ export default async function DespesasPage({
       if (params.etapa) queryReduzida = queryReduzida.eq("etapa_id", params.etapa);
       if (params.material) queryReduzida = queryReduzida.eq("material_id", params.material);
       if (params.fornecedor) queryReduzida = queryReduzida.eq("fornecedor_id", params.fornecedor);
-      if (params.data) queryReduzida = queryReduzida.eq("data", params.data);
+      if (inicio) queryReduzida = queryReduzida.gte("data", inicio);
+      if (fim) queryReduzida = queryReduzida.lte("data", fim);
       const resultadoReduzido = await queryReduzida;
       return {
         ...resultadoReduzido,
@@ -416,15 +425,15 @@ export default async function DespesasPage({
     <SelecaoLancamentosProvider>
     <div className="flex flex-col gap-6">
       <div className="rounded-card border border-brand-gray-300/60 bg-white p-5 shadow-card">
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
+        <div className="mb-4 flex flex-col gap-x-4 gap-y-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+          <div className="sm:flex-[1_1_14rem]">
             <p className="text-sm font-semibold text-brand-black">Lançamentos</p>
             <p className="mt-1 text-xs text-brand-gray-500">
               Visualize, filtre, edite e gere relatório das despesas registradas.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3">
-            <div className="rounded-brand-sm bg-brand-gray-100 px-4 py-2 text-right">
+          <div className="flex max-w-full flex-wrap items-center gap-2 sm:gap-3 [&>*]:shrink-0">
+            <div className="whitespace-nowrap rounded-brand-sm bg-brand-gray-100 px-4 py-2 text-right">
               <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-brand-gray-500">
                 Total filtrado
               </p>
@@ -456,7 +465,10 @@ export default async function DespesasPage({
           </div>
         </div>
 
-        <form className="flex flex-wrap items-end gap-3">
+        <form id="filtros-lancamentos" className="flex flex-wrap items-end gap-3">
+          {params.etapa && <input type="hidden" name="etapa" value={params.etapa} />}
+          {params.fornecedor && <input type="hidden" name="fornecedor" value={params.fornecedor} />}
+          <PeriodoLancamentos key={`${inicio}:${params.dataFim}`} inicio={inicio} fim={params.dataFim} />
           <label className="flex min-w-full flex-1 basis-full flex-col gap-1 text-xs font-semibold text-brand-gray-500 sm:min-w-64 sm:basis-auto">
             Buscar
             <input
@@ -528,12 +540,11 @@ export default async function DespesasPage({
             Filtrar
           </button>
 
-          <Link
-            href={`/dashboard/despesas/relatorio${queryString ? `?${queryString}` : ""}`}
+          <button type="submit" formAction="/dashboard/despesas/relatorio"
             className="rounded-brand-sm border border-brand-gray-300 bg-white px-4 py-2 text-sm font-semibold text-brand-gray-700 hover:border-brand-red/40 hover:text-brand-red"
           >
             Gerar relatório
-          </Link>
+          </button>
 
           {queryString && (
             <Link
@@ -755,17 +766,16 @@ export default async function DespesasPage({
                   <td className="order-3 block w-full pt-1 md:table-cell md:w-auto md:px-5 md:py-4">
                     <div className="flex flex-wrap items-center gap-2">
                       {documentosCobranca[0]?.url ? (
-                        <Link
+                        <DocumentoPopup
                           href={documentosCobranca[0].url}
-                          target="_blank"
-                          rel="noreferrer"
+                          titulo="Conta / nota"
                           aria-label="Ver conta ou nota"
                           title="Ver conta ou nota"
                           className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-brand-sm border border-status-info/25 bg-white px-2.5 py-2 text-[11px] font-bold text-status-info hover:bg-status-info hover:text-white"
                         >
                           <ActionIcon name="file" />
                           Nota
-                        </Link>
+                        </DocumentoPopup>
                       ) : (
                         <span
                           aria-label="Sem conta ou nota"
@@ -777,10 +787,9 @@ export default async function DespesasPage({
                         </span>
                       )}
                       {comprovantesPagamento[0]?.url ? (
-                        <Link
+                        <DocumentoPopup
                           href={comprovantesPagamento[0].url}
-                          target="_blank"
-                          rel="noreferrer"
+                          titulo="Comprovante de pagamento"
                           aria-label="Ver comprovante de pagamento"
                           title={
                             notaCompleta
@@ -791,7 +800,7 @@ export default async function DespesasPage({
                         >
                           <ActionIcon name="payment" />
                           {notaCompleta ? "Pago · nota toda" : "Pago"}
-                        </Link>
+                        </DocumentoPopup>
                       ) : (
                         <span
                           aria-label="Comprovante de pagamento pendente"
@@ -935,3 +944,4 @@ export default async function DespesasPage({
     </SelecaoLancamentosProvider>
   );
 }
+import { PeriodoLancamentos } from "./periodo-lancamentos";

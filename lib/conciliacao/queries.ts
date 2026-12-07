@@ -118,18 +118,19 @@ export async function processarExtrato(extratoId: string): Promise<void> {
             valor: t.valor,
             tipo: t.tipo,
             classificacao: auto,
+            observacao: auto === "outra_saida" ? "Tarifa de Pix" : null,
             status:
               t.tipo === "credito"
                 ? auto
                   ? ("conciliado" as const)
                   : ("pendente" as const)
-                : auto || financeiro
+                : auto === "outra_saida" ? ("conciliado" as const) : auto || financeiro
                   ? ("ignorado" as const)
                   : ("pendente" as const),
           };
         })
       )
-      .select("id, data, valor, tipo");
+      .select("id, data, valor, tipo, status");
 
     if (erroInsert || !transacoesInseridas) throw erroInsert ?? new Error("Falha ao gravar transações.");
 
@@ -145,7 +146,7 @@ export async function processarExtrato(extratoId: string): Promise<void> {
           contaBancariaId: extrato.conta_bancaria_id,
           periodoInicio,
           periodoFim,
-          transacoes: transacoesInseridas,
+          transacoes: transacoesInseridas.filter(t => t.status === "pendente"),
         })
       : 0;
 
@@ -156,7 +157,7 @@ export async function processarExtrato(extratoId: string): Promise<void> {
         periodo_inicio: extrato.periodo_inicio ?? periodoInicio,
         periodo_fim: extrato.periodo_fim ?? periodoFim,
         total_transacoes: transacoesInseridas.length,
-        total_conciliadas: totalConciliadas,
+        total_conciliadas: totalConciliadas + transacoesInseridas.filter(t => t.status === "conciliado").length,
       })
       .eq("id", extratoId);
   } catch (error) {
@@ -247,6 +248,18 @@ export async function reconciliarExtrato(extratoId: string): Promise<number> {
   if (!extrato?.conta_bancaria_id) return 0;
 
   await removerDuplicadasDeExtratosAnteriores(extratoId, extrato.conta_bancaria_id);
+  const { data: semClasse, error: erroLeitura } = await supabase.from("extrato_transacoes")
+    .select("id, descricao, tipo").eq("extrato_id", extratoId).eq("status", "pendente")
+    .is("classificacao", null).is("despesa_id", null);
+  if (erroLeitura) throw erroLeitura;
+  let automaticas = 0;
+  for (const classe of ["resgate", "outra_saida"] as const) {
+    const ids = (semClasse ?? []).filter(t => classificarAutomaticamente(t.descricao, t.tipo) === classe).map(t => t.id);
+    if (ids.length) await supabase.from("extrato_transacoes").update({
+      classificacao: classe, status: "conciliado", observacao: classe === "outra_saida" ? "Tarifa de Pix" : null,
+    }).eq("status", "pendente").is("classificacao", null).is("despesa_id", null).in("id", ids).throwOnError();
+    automaticas += ids.length;
+  }
   await aplicarRegrasDeIgnorar(extratoId);
 
   const { data: pendentes } = await supabase
@@ -255,7 +268,10 @@ export async function reconciliarExtrato(extratoId: string): Promise<number> {
     .eq("extrato_id", extratoId)
     .eq("status", "pendente")
     .eq("tipo", "debito");
-  if (!pendentes || pendentes.length === 0) return 0;
+  if (!pendentes || pendentes.length === 0) {
+    if (automaticas) await atualizarTotaisDoExtrato(extratoId);
+    return automaticas;
+  }
 
   const datas = pendentes.map((t) => t.data).sort();
   const novas = await conciliarAutomaticamente({
@@ -265,7 +281,7 @@ export async function reconciliarExtrato(extratoId: string): Promise<number> {
     transacoes: pendentes,
   });
 
-  if (novas > 0) {
+  if (novas + automaticas > 0) {
     const { count } = await supabase
       .from("extrato_transacoes")
       .select("id", { count: "exact", head: true })
@@ -273,7 +289,7 @@ export async function reconciliarExtrato(extratoId: string): Promise<number> {
       .eq("status", "conciliado");
     await supabase.from("extratos_bancarios").update({ total_conciliadas: count ?? 0 }).eq("id", extratoId);
   }
-  return novas;
+  return novas + automaticas;
 }
 
 /** Reconcilia todos os extratos concluidos (usado pelo lembrete diario). */

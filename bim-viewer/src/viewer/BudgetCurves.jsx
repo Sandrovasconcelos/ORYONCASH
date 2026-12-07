@@ -1,0 +1,10 @@
+import React,{useState} from 'react';
+const money=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+export function BudgetCurves({budget,onStage}){
+ const [search,setSearch]=useState('');
+ if(!budget)return null;
+ let sum=0;
+ const months=budget.months.map((_,i)=>{const value=budget.stages.reduce((s,e)=>s+(e.monthly[i]||0),0);sum+=value;return {month:i+1,value,total:sum,pct:sum/budget.budgetTotal*100}});
+ const abc=budget.abc.filter(i=>`${i.code} ${i.description}`.toLowerCase().includes(search.toLowerCase()));
+ return <><details><summary>Curva S e cronograma previsto · 12 meses</summary><p>Distribuição da planilha original. Mês 1 representa o primeiro mês previsto, sem assumir uma data de início.</p><svg viewBox="0 0 360 160" role="img" aria-label="Custo acumulado previsto em doze meses" style={{width:'100%',background:'#f3f7fa'}}><path d="M 15 10 V 145 H 345" fill="none" stroke="#94a3b8"/><polyline points={months.map((m,i)=>`${15+i*30},${145-m.pct*1.3}`).join(' ')} fill="none" stroke="#0284c7" strokeWidth="3"/>{months.map((m,i)=><circle key={m.month} cx={15+i*30} cy={145-m.pct*1.3} r="3" fill="#0284c7"><title>Mês {m.month}: {money(m.total)}</title></circle>)}</svg>{months.map(m=><p key={m.month}>Mês {m.month}: {money(m.value)} · acumulado {m.pct.toFixed(1)}%</p>)}<p>O realizado depende das medições e lançamentos da obra. Gastos não representam avanço físico.</p></details><details><summary>Curva ABC do orçamento · {budget.abc.length} itens</summary><label>Buscar na curva ABC<input value={search} onChange={e=>setSearch(e.target.value)}/></label><p>A: acumulado até 80% · B: até 95% · C: restante, conforme os percentuais da planilha.</p>{abc.map((i,n)=>{const source=budget.items.find(item=>item.code===i.code);return <article key={`${i.code}:${n}`}><b>{i.cumulative<=80?'A':i.cumulative<=95?'B':'C'} · {i.description}</b><p>{money(i.total)} · acumulado {Number(i.cumulative).toFixed(2)}%</p>{source&&<button onClick={()=>onStage(source.stageName)}>Selecionar etapa para conferir no 3D</button>}</article>})}</details></>;
+}

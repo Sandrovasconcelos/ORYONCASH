@@ -12,6 +12,8 @@ export async function register() {
     Sentry.init({
       dsn: process.env.SENTRY_DSN,
       tracesSampleRate: 0.1,
+    beforeSend(event) { return /\/(visita|portal\/compartilhamento)(?:[/?#]|$)/.test(event.request?.url ?? '') ? null : event; },
+    beforeSendTransaction(event) { return /\/(visita|portal\/compartilhamento)(?:[/?#]|$)/.test(event.request?.url ?? '') ? null : event; },
     });
   }
 
@@ -19,6 +21,8 @@ export async function register() {
     Sentry.init({
       dsn: process.env.SENTRY_DSN,
       tracesSampleRate: 0.1,
+    beforeSend(event) { return /\/(visita|portal\/compartilhamento)(?:[/?#]|$)/.test(event.request?.url ?? '') ? null : event; },
+    beforeSendTransaction(event) { return /\/(visita|portal\/compartilhamento)(?:[/?#]|$)/.test(event.request?.url ?? '') ? null : event; },
     });
   }
 }

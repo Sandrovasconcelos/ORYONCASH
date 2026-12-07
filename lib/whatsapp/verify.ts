@@ -58,3 +58,29 @@ export async function isAllowedNumber(phoneNumber: string): Promise<boolean> {
 
   return (data ?? []).some((u) => u.ativo);
 }
+
+/**
+ * Retorna null para usuários sem restrição (acesso a todas as obras) e uma
+ * lista de IDs para quem usa seleção individual. Uma seleção vazia bloqueia
+ * todas as obras; erros ao carregar a seleção também negam acesso.
+ */
+export async function getObrasVisiveisWhatsapp(phoneNumber: string): Promise<string[] | null> {
+  const variantes = variantesTelefone(phoneNumber);
+  const supabase = createAdminClient();
+  const { data: usuarios, error: erroUsuario } = await supabase
+    .from("usuarios_whatsapp")
+    .select("telefone, limitar_obras")
+    .in("telefone", variantes)
+    .limit(1);
+  if (erroUsuario) return [];
+
+  const usuario = usuarios?.[0];
+  if (!usuario || !usuario.limitar_obras) return null;
+
+  const { data, error } = await supabase
+    .from("usuarios_whatsapp_obras")
+    .select("obra_id")
+    .eq("telefone", usuario.telefone);
+  if (error) return [];
+  return (data ?? []).map((item) => item.obra_id);
+}

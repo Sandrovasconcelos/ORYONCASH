@@ -15,6 +15,7 @@ function semAcento(texto: string): string {
 export function classificarAutomaticamente(descricao: string | null | undefined, tipo: "credito" | "debito"): ClassificacaoCaixa | null {
   const t = semAcento(descricao ?? "");
   if (!t.trim()) return null;
+  if (tipo === "debito" && /^\s*(?:tar\.?|tarifa|taxa)\s+(?:de\s+)?pix\b/i.test(t)) return "outra_saida";
   if (tipo === "credito") {
     if (/\b(resgate|resg\.?)\b/.test(t)) return "resgate";
     if (/\b(rendiment|rend\.? aplic|juros s\/ aplic)/.test(t)) return "rendimento";

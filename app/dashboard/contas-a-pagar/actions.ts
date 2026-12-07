@@ -1,4 +1,5 @@
 "use server";
+import {exigirEquipe} from '@/lib/portal/equipe';
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -48,6 +49,7 @@ async function uploadArquivo(
 }
 
 export async function criarContaAPagarAction(formData: FormData) {
+  await exigirEquipe();
   const descricao = String(formData.get("descricao") ?? "").trim();
   const valor = parseValorBR(String(formData.get("valor") ?? "0")) ?? 0;
   const dataVencimento = String(formData.get("data_vencimento") ?? "");
@@ -103,6 +105,7 @@ export async function criarContaAPagarAction(formData: FormData) {
 }
 
 export async function marcarContaAPagarComoPagaAction(formData: FormData) {
+  await exigirEquipe();
   const contaId = String(formData.get("conta_id") ?? "");
   if (!contaId) return;
 
@@ -140,6 +143,7 @@ export async function marcarContaAPagarComoPagaAction(formData: FormData) {
 }
 
 export async function excluirContaAPagarAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
@@ -170,6 +174,7 @@ export async function excluirContaAPagarAction(formData: FormData) {
 }
 
 export async function cancelarContaAPagarAction(formData: FormData) {
+  await exigirEquipe();
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 

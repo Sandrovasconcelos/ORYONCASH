@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { enviarArquivoParaBiblioteca } from "./enviar-cliente";
 import type { CamposDeEnvio } from "@/lib/arquivos/destino";
 
-type Progresso = { nome: string; estado: "enviando" | "ok" | "erro"; mensagem?: string };
+type Progresso = { nome: string; estado: "enviando" | "ok" | "erro"; mensagem?: string; percentual?:number };
 
 /**
  * Deixa soltar arquivos do computador em cima da tela: eles vao pra pasta que
@@ -16,11 +16,13 @@ export function ZonaDeUpload({
   destino,
   rotuloDoDestino,
   children,
+  mostrarSeletor = false,
 }: {
   ativo: boolean;
   destino: CamposDeEnvio;
   rotuloDoDestino: string;
   children: React.ReactNode;
+  mostrarSeletor?: boolean;
 }) {
   const router = useRouter();
   const [arrastando, setArrastando] = useState(false);
@@ -32,11 +34,11 @@ export function ZonaDeUpload({
   async function enviar(arquivos: File[]) {
     setFila(arquivos.map((f) => ({ nome: f.name, estado: "enviando" })));
     for (let i = 0; i < arquivos.length; i++) {
-      const r = await enviarArquivoParaBiblioteca(arquivos[i], destino);
+      const r = await enviarArquivoParaBiblioteca(arquivos[i], destino, {}, percentual=>setFila(atual=>atual.map((p,j)=>j===i?{...p,percentual}:p)));
       setFila((atual) => atual.map((p, j) => (j === i ? { ...p, estado: "erro" in r ? "erro" : "ok", mensagem: "erro" in r ? r.erro : undefined } : p)));
     }
     router.refresh();
-    setTimeout(() => setFila([]), 6000);
+
   }
 
   return (
@@ -62,10 +64,13 @@ export function ZonaDeUpload({
         contador.current = 0;
         setArrastando(false);
         const arquivos = [...e.dataTransfer.files];
-        if (ativo && arquivos.length > 0) void enviar(arquivos);
+        if (ativo && !fila.some(p=>p.estado === "enviando") && arquivos.length > 0) void enviar(arquivos);
       }}
     >
+      <div className={mostrarSeletor ? "mt-4 rounded-card border-2 border-dashed border-brand-gray-300 bg-brand-gray-100/50 p-5" : undefined}>
       {children}
+      {mostrarSeletor&&<label className="flex flex-col gap-2 text-sm font-semibold">Selecionar arquivos<input aria-label="Adicionar arquivos à obra" type="file" multiple disabled={!ativo||fila.some(p=>p.estado==='enviando')} onChange={e=>{const files=Array.from(e.target.files??[]);if(files.length)void enviar(files);e.target.value='';}}/></label>}
+      </div>
 
       {arrastando && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-6">
@@ -84,11 +89,12 @@ export function ZonaDeUpload({
               <li key={`${p.nome}-${i}`} className="flex items-start justify-between gap-2">
                 <span className="truncate text-brand-black">{p.nome}</span>
                 <span className={`shrink-0 text-xs font-bold ${p.estado === "ok" ? "text-status-success" : p.estado === "erro" ? "text-status-danger" : "text-brand-gray-500"}`}>
-                  {p.estado === "ok" ? "guardado" : p.estado === "erro" ? (p.mensagem ?? "erro") : "enviando…"}
+                  {p.estado === "ok" ? "guardado" : p.estado === "erro" ? (p.mensagem ?? "erro") : `${p.percentual??0}% enviado`}
                 </span>
               </li>
             ))}
           </ul>
+          {!fila.some(p=>p.estado === "enviando")&&<button className="mt-3 underline" onClick={()=>setFila([])}>Fechar resultados</button>}
         </div>
       )}
     </div>

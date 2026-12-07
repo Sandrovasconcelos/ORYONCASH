@@ -82,7 +82,7 @@ export function NovoArquivoForm({
   return (
     <form ref={formRef} onSubmit={enviar} className="flex flex-col gap-4 text-left">
       <label className={CLASSE_ROTULO}>
-        Arquivos (até 100 MB cada) — pode escolher vários
+        Arquivos (até 1 GB cada no Drive) — pode escolher vários
         <input
           type="file"
           name="arquivo"

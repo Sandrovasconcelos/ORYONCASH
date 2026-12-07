@@ -1,3 +1,4 @@
+import {exigirEquipe} from '@/lib/portal/equipe';
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -8,6 +9,7 @@ export const maxDuration = 60;
 
 /** Abre (ou baixa) um arquivo da biblioteca: confere o login e redireciona pra um link temporario. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  await exigirEquipe();
   const supabase = await createClient();
   const {
     data: { user },

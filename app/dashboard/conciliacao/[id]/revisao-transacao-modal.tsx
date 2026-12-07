@@ -13,6 +13,7 @@ type DespesaCandidata = {
   data: string;
   obras?: { nome: string } | null;
   categorias?: { nome: string } | null;
+  fornecedores?: { nome: string } | null;
 };
 
 function valorInputBR(valor: number) {
@@ -50,6 +51,18 @@ export function RevisaoTransacaoModal({
   } | null;
 }) {
   const [open, setOpen] = useState(false);
+  const [busca, buscar] = useState("");
+  const [selecionado, selecionar] = useState("");
+  const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const termos = normalizar(busca).trim().split(/\s+/).filter(Boolean);
+  const resultados = open ? despesasCandidatas.map(d => {
+    const texto = normalizar([d.descricao, d.fornecedores?.nome, d.obras?.nome, d.categorias?.nome, valorInputBR(d.valor), d.valor.toFixed(2).replace(".", ","), d.data.split("-").reverse().join("/")].join(" "));
+    const diferenca = Math.abs(d.valor - transacaoValor);
+    const dias = Math.abs(Date.parse(d.data) - Date.parse(transacaoData)) / 86400000;
+    const palavras = normalizar(d.fornecedores?.nome ?? "").split(/\W+/).filter(p => p.length >= 3);
+    const fornecedor = palavras.some(p => normalizar(transacaoDescricao ?? "").includes(p));
+    return { d, texto, pontos: (diferenca <= 0.10 ? 100 : diferenca <= transacaoValor * 0.02 ? 45 : 0) + (fornecedor ? 30 : 0) + 20 / (1 + dias) };
+  }).filter(r => termos.every(t => r.texto.includes(t))).sort((a,b) => b.pontos-a.pontos).slice(0,12) : [];
   const [aba, setAba] = useState<"vincular" | "criar">(despesasCandidatas.length > 0 ? "vincular" : "criar");
 
   return (
@@ -114,22 +127,31 @@ export function RevisaoTransacaoModal({
               <input type="hidden" name="transacao_id" value={transacaoId} />
               <input type="hidden" name="extrato_id" value={extratoId} />
               <label className="flex flex-col gap-1 text-xs font-bold text-brand-gray-600">
-                Lançamento
+                Buscar por fornecedor, descrição, valor ou data
+                <input type="search" className="oc-input" placeholder="Ex.: MD Gran ou 15.000" value={busca} onChange={e => { buscar(e.target.value); selecionar(""); }} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-bold text-brand-gray-600">
+                Lançamentos mais próximos
                 <select
                   name="despesa_id"
+                  value={selecionado} onChange={e => selecionar(e.target.value)}
                   required
                   className="rounded-brand-sm border border-black/10 px-3 py-2 text-sm font-medium text-brand-black"
                 >
                   <option value="">Selecione…</option>
-                  {despesasCandidatas.map((d) => (
+                  {resultados.map(({d}) => (
                     <option key={d.id} value={d.id}>
                       {d.data.split("-").reverse().join("/")} · {formatBRL(d.valor)} ·{" "}
-                      {d.obras?.nome ?? "—"} · {d.categorias?.nome ?? "—"}
+                      {d.fornecedores?.nome ?? d.obras?.nome ?? "—"} · {d.categorias?.nome ?? "—"}
                       {d.descricao ? ` · ${d.descricao}` : ""}
                     </option>
                   ))}
                 </select>
               </label>
+              {resultados.length === 0 && <p>Nenhum lançamento encontrado para essa busca.</p>}
+              {selecionado && resultados.some(({d}) => d.id === selecionado && d.data !== transacaoData) && <label>
+                <input type="checkbox" name="usar_data_extrato" /> Ajustar a data do lançamento à do extrato ({transacaoData.split("-").reverse().join("/")})
+              </label>}
               <SubmitButton
                 className="self-start rounded-brand-sm bg-brand-red px-4 py-2 text-sm font-extrabold text-white"
                 pendingText="Vinculando..."

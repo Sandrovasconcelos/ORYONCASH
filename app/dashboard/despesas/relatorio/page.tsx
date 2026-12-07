@@ -1,3 +1,4 @@
+import { DocumentoPopup } from "../documento-popup";
 import Image from "next/image";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -611,24 +612,22 @@ export default async function RelatorioDespesasPage({
                         <td data-th="Documentos">
                           <div className="flex flex-col gap-1 whitespace-nowrap text-xs font-semibold">
                             {documentos?.nota && (
-                              <a
+                              <DocumentoPopup
                                 href={documentos.nota}
-                                target="_blank"
-                                rel="noreferrer"
+                                titulo="Conta / nota"
                                 className="text-status-info hover:underline print:text-brand-black print:underline"
                               >
                                 📄 Nota
-                              </a>
+                              </DocumentoPopup>
                             )}
                             {documentos?.comprovante && (
-                              <a
+                              <DocumentoPopup
                                 href={documentos.comprovante}
-                                target="_blank"
-                                rel="noreferrer"
+                                titulo="Comprovante de pagamento"
                                 className="text-status-success hover:underline print:text-brand-black print:underline"
                               >
                                 💳 Comprovante
-                              </a>
+                              </DocumentoPopup>
                             )}
                             {!documentos?.nota && !documentos?.comprovante && (
                               <span className="text-brand-gray-400">-</span>

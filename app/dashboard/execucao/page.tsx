@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { selecionarObra } from "@/lib/dashboard/selecionar-obra";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatBRL } from "@/lib/conversation/format";
 import {
@@ -65,7 +66,7 @@ export default async function ExecucaoPage({
   ]);
 
   const listaObras = obras ?? [];
-  const obraAtual = listaObras.find((o) => o.id === params.obra) ?? listaObras[0] ?? null;
+  const obraAtual = selecionarObra(listaObras, params.obra);
   const listaFornecedores = fornecedores ?? [];
   const listaMateriais = materiais ?? [];
   const nomesFornecedor = new Map(listaFornecedores.map((f) => [f.id, f.nome]));

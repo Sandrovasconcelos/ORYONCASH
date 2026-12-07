@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { SubmitButton } from "../submit-button";
+import { createClient } from "@/lib/supabase/client";
 
 type Obra = { id: string; nome: string };
 type Etapa = { id: string; nome: string; obra_id: string };
@@ -40,9 +41,41 @@ export function ContratoFornecedorForm({
 }) {
   const [obraId, setObraId] = useState(contrato?.obra_id ?? obraIdPadrao ?? obras[0]?.id ?? "");
   const etapasDaObra = todasEtapas.filter((e) => e.obra_id === obraId);
+  const [aviso, setAviso] = useState("");
+
+  async function salvar(dados: FormData) {
+    setAviso("");
+    try {
+      const arquivo = dados.get("arquivo");
+      if (contrato && arquivo instanceof File && arquivo.size > 0) {
+        if (arquivo.size > 15 * 1024 * 1024) {
+          setAviso("Escolha um arquivo de até 15 MB.");
+          return;
+        }
+        const extensao = arquivo.name.split(".").pop()?.toLowerCase();
+        if (!extensao || !["pdf", "doc", "docx"].includes(extensao)) {
+          setAviso("Escolha um PDF ou documento do Word.");
+          return;
+        }
+        const path = `contratos/${contrato.id}/${crypto.randomUUID()}.${extensao}`;
+        const { error } = await createClient().storage.from("comprovantes").upload(path, arquivo);
+        if (error) {
+          setAviso("Falha no envio do arquivo. " + error.message);
+          return;
+        }
+        dados.delete("arquivo");
+        dados.set("arquivo_path", path);
+        dados.set("arquivo_nome", arquivo.name);
+      }
+      await action(dados);
+      setAviso("Contrato salvo.");
+    } catch {
+      setAviso("Não foi possível confirmar a gravação. Confira o contrato antes de tentar novamente.");
+    }
+  }
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form action={salvar} className="flex flex-col gap-4">
       {contrato && <input type="hidden" name="id" value={contrato.id} />}
 
       <label className="flex flex-col gap-1 text-sm text-brand-gray-700">
@@ -164,6 +197,7 @@ export function ContratoFornecedorForm({
         />
       </div>
 
+      {aviso && <p role="status" className="text-sm font-semibold">{aviso}</p>}
       <SubmitButton className="oc-button oc-button-primary">
         {contrato ? "Salvar edição" : "Salvar contrato"}
       </SubmitButton>

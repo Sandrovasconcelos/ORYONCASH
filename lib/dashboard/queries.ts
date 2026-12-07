@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { selecionarObra } from "./selecionar-obra";
 
 export type ObraResumida = { id: string; nome: string; status: string };
 
@@ -227,8 +228,7 @@ export async function getDashboardData(
     : obrasComLixeira;
 
   const listaObras = obras ?? [];
-  const obraSelecionada =
-    listaObras.find((o) => o.id === obraIdSolicitada) ?? listaObras[0] ?? null;
+  const obraSelecionada = selecionarObra(listaObras, obraIdSolicitada);
 
   if (!obraSelecionada) {
     return {

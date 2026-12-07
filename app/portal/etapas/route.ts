@@ -1,0 +1,3 @@
+import {NextRequest,NextResponse} from 'next/server';
+import {acessoObra} from '@/lib/portal/cliente';
+export async function GET(req:NextRequest){const s=await acessoObra(req.nextUrl.searchParams.get('obra')??'');if(!s?.operador)return NextResponse.json({erro:'Acesso restrito.'},{status:403});const {data,error}=await s.admin.from('etapas').select('id,nome,data_inicio_prevista,data_fim_prevista,percentual_executado').eq('obra_id',s.obra.id).is('deleted_at',null).order('ordem');return NextResponse.json(error?{erro:'Consulta indisponível.'}:{etapas:data},{status:error?500:200,headers:{'Cache-Control':'private, no-store'}});}

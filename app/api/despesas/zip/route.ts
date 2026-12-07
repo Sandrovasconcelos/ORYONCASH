@@ -1,3 +1,4 @@
+import {exigirEquipe} from '@/lib/portal/equipe';
 import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
 import { createClient } from "@/lib/supabase/server";
@@ -30,6 +31,7 @@ function nomeDe(relacao: unknown): string {
 }
 
 export async function GET(request: NextRequest) {
+  await exigirEquipe();
   const supabase = await createClient();
   const {
     data: { user },

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { selecionarObra } from "@/lib/dashboard/selecionar-obra";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatBRL } from "@/lib/conversation/format";
 import { calcularCurvaS } from "@/lib/dashboard/queries";
@@ -70,7 +71,7 @@ export default async function CronogramaPage({
   ]);
 
   const listaObras = obras ?? [];
-  const obraAtual = listaObras.find((o) => o.id === params.obra) ?? listaObras[0] ?? null;
+  const obraAtual = selecionarObra(listaObras, params.obra);
 
   const moduloIndisponivel = Boolean(etapasQuery.error);
   const listaFornecedores = fornecedores ?? [];
