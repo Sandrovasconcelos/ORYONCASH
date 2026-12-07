@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/preparar-leitor-pdf.mjs",
+    "prebuild": "node scripts/preparar-leitor-pdf.mjs",
     "dev": "next dev",
     "build": "npm run build:viewer && next build",
     "start": "next start",
@@ -18,6 +20,7 @@
     "@supabase/supabase-js": "^2.110.8",
     "jszip": "^3.10.1",
     "next": "^16.3.6",
+    "pdfjs-dist": "6.5.438",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "recharts": "^3.10.1",

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { tipoAnexo } from "@/lib/documentos/tipo-anexo";
+import { LeitorPdf } from "./leitor-pdf";
 
 export function DocumentoPopup({ href, titulo, children, ...props }: {
   href: string; titulo: string; children: ReactNode; className?: string;
@@ -8,7 +10,7 @@ export function DocumentoPopup({ href, titulo, children, ...props }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [aberto, abrir] = useState(false);
-  const [arquivo, mostrar] = useState<{ url: string; imagem: boolean }>();
+  const [arquivo, mostrar] = useState<{ url: string; blob: Blob; imagem: boolean }>();
   const [erro, falhou] = useState(false);
   const [ampliado, ampliar] = useState(false);
   useEffect(() => {
@@ -20,11 +22,12 @@ export function DocumentoPopup({ href, titulo, children, ...props }: {
       const resposta = await fetch(href, { signal: controller.signal });
       if (!resposta.ok) throw new Error();
       const blob = await resposta.blob();
+      const tipo = await tipoAnexo(blob);
       if (controller.signal.aborted) return;
-      const imagem = /^image\/(jpeg|png|webp|gif)$/i.test(blob.type);
-      if (!imagem && blob.type !== "application/pdf") throw new Error();
-      url = URL.createObjectURL(blob);
-      mostrar({ url, imagem });
+      if (!tipo) throw new Error();
+      const normalizado = blob.slice(0, blob.size, tipo);
+      url = URL.createObjectURL(normalizado);
+      mostrar({ url, blob: normalizado, imagem: tipo !== "application/pdf" });
     }
     carregar().catch(() => { if (!controller.signal.aborted) falhou(true); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
@@ -32,7 +35,7 @@ export function DocumentoPopup({ href, titulo, children, ...props }: {
 
   return <>
     <button type="button" {...props} onClick={() => { mostrar(undefined); falhou(false); ampliar(false); abrir(true); }}>{children}</button>
-    {aberto && <dialog ref={dialog} aria-label={titulo} onClose={() => abrir(false)}
+    {aberto && <dialog ref={dialog} aria-label={titulo} onClose={() => { abrir(false); mostrar(undefined); }}
       onKeyDown={e => { if (e.key === "Escape") e.stopPropagation(); }}
       className="fixed inset-0 m-auto h-[90dvh] max-h-[96dvh] w-[min(96vw,960px)] overflow-hidden whitespace-normal rounded-card bg-white p-0 shadow-card open:flex open:flex-col backdrop:bg-black/60">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b p-3">
@@ -45,8 +48,8 @@ export function DocumentoPopup({ href, titulo, children, ...props }: {
             {/* eslint-disable-next-line @next/next/no-img-element -- URL local temporária do anexo */}
             <img src={arquivo.url} alt={titulo} className={ampliado ? "mx-auto block h-auto w-full" : "block h-full w-full object-contain"} />
           </div>
-        : <iframe title={titulo} src={arquivo.url} className="min-h-0 w-full flex-1 border-0" />
-        : <p role="status" className="p-6">{erro ? "Não foi possível visualizar o documento." : "Carregando documento…"}</p>}
+        : <LeitorPdf blob={arquivo.blob} url={arquivo.url} titulo={titulo} />
+        : <p role="status" className="p-6">{erro ? "Não foi possível abrir o arquivo. Atualize a lista e tente novamente." : "Carregando documento…"}</p>}
     </dialog>}
   </>;
 }
