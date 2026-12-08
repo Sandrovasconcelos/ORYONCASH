@@ -12,15 +12,14 @@ import { listCategorias, listEtapasParaObra, listFornecedores, listObrasAtivas, 
 import { registrarLoteNotas, LoteDuplicadoError, LoteValidacaoError } from "./lote-persistencia";
 import { incluirDocumento, diferencaLote, itensLote, totalDocumento, ajusteDocumentado, fornecedorDoDocumento, contaDoPagamento, type DocLote, type Escolha, type RascunhoLote } from "./lote-rascunho";
 import { listarIdentidadesLote } from "./queries-lote";
+import { docInfo, nf, enviarResumoParaConfirmacao } from "./lote-resumo";
 
 export function loteDaSessao(s: Session) {
   return s.estado_atual === ESTADOS.LOTE_NOTAS ? s.dados_coletados.lote as unknown as RascunhoLote : undefined;
 }
 const salvar = (from: string, l: RascunhoLote) => saveSession(from, ESTADOS.LOTE_NOTAS, { lote: l as unknown as Json });
-const nf = (d: DocLote, i: number) => `Nota ${i + 1}${d.leitura.numeroDocumento ? " · nº " + d.leitura.numeroDocumento : ""}`;
 const avisoArquivos = (l: RascunhoLote) => `📎 ${l.notas.length}/2 notas · ${l.pagamento ? "pagamento recebido" : "falta o comprovante"}. Envie ${l.notas.length < 2 ? "a outra nota" : "o comprovante do pagamento"}. Para sair sem lançar, digite *cancelar*.`;
 const normal = (t: string) => t.trim().toLocaleLowerCase("pt-BR");
-const docInfo = (d: DocLote, i: number) => `${nf(d, i)} · ${formatBRL(totalDocumento(d))} · ${d.fornecedor?.nome ?? d.leitura.fornecedorNome}`;
 function proximaIdentidade(l:RascunhoLote) {
   const i = l.notas.findIndex(n=>!n.fornecedor);
   l.indice = Math.max(i,0);
@@ -75,20 +74,7 @@ async function perguntar(from: string, l: RascunhoLote) {
     case "data": return sendText(from, "📅 Qual a data em que o pagamento foi efetuado? Digite DD/MM/AAAA.");
     case "motivo": return sendText(from, `⚠️ O pagamento ficou ${formatBRL(Math.abs(diferencaLote(l)))} ${diferencaLote(l)>0?"acima":"abaixo"} das duas notas. Qual é o motivo? Escreva a explicação ou digite *corrigir*. Os itens não serão alterados.`);
     case "corrigir": return sendText(from, "✏️ O que deseja corrigir? Digite *nota 1*, *nota 2* ou *pagamento* para substituir o arquivo, *dados* para rever fornecedor, obra, conta e itens, ou *data* para alterar a data do pagamento. Para sair sem gravar, digite *cancelar*.");
-    case "confirmar": {
-      const resumo = l.notas.map(docInfo).join("\n");
-      const soma = l.notas.reduce((s,n)=>s+Math.round(totalDocumento(n)*100),0)/100;
-      let pos = 0;
-      const itens = l.notas.flatMap((n,indice) => [nf(n,indice), ...n.leitura.itens.map(item => {
-        const c = l.classificacoes[pos++];
-        return `• ${item.descricao} · ${item.quantidade} un. · ${formatBRL(item.valorTotal)} · ${c.categoria.nome}${c.etapa ? " / " + c.etapa.nome : ""}`;
-      })]);
-      // Text messages support 4096 characters; never truncate the last items.
-      let bloco = "📦 *Itens das notas*";
-      for (const linha of itens) { if ((bloco+linha).length > 3400) { await sendText(from, bloco, {listaEmTexto:true}); bloco = "📦 Itens (continuação)"; } bloco += "\n"+linha; }
-      await sendText(from, bloco, {listaEmTexto:true});
-      return sendButtons(from, `🧾 *Conferir lançamento conjunto*\n${resumo}\nTotal das notas: ${formatBRL(soma)}\n💳 Um pagamento: ${formatBRL(totalDocumento(l.pagamento!))} em ${l.dataPagamento!.split("-").reverse().join("/")}\n🏗️ ${l.obra!.nome} · 🏦 ${l.conta!.nome}${l.motivo ? "\nDiferença: "+formatBRL(diferencaLote(l))+" · "+l.motivo : "\n✅ O pagamento corresponde à soma das duas notas."}`, ["Confirmar","Corrigir","Cancelar"].map((acao,i)=>({id:`lote:${l.chave}:${normal(acao)}`,title:(i+1)+" · "+acao})));
-    }
+    case "confirmar": return enviarResumoParaConfirmacao(from, l);
     default: {
       const itens = await opcoes(from, l);
       l.opcoesIds=itens.slice(0,35).map(i=>i.id);
