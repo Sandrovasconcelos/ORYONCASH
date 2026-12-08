@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { todasPaginas } from "./todas-paginas";
 
 /**
  * Uma nota com varios itens vira varias despesas (uma por item), todas ligadas
@@ -11,6 +12,8 @@ export type GrupoNota = {
   chave: string;
   /** Todos os itens (despesas ativas) da nota, em ordem estavel. Cada um com o preco de tabela, igual na nota impressa. */
   membros: string[];
+  /** Valores de tabela por item, inclusive os que estão fora da página. */
+  valoresPorId: Record<string, number>;
   /** Soma dos itens JA DESCONTANDO o ajuste (valorDesconto), quando a nota tem um - e o que de fato foi pago. */
   total: number;
   /** Data do item mais antigo do grupo. */
@@ -51,11 +54,11 @@ export async function carregarNotas(despesaIds: string[]): Promise<Map<string, G
   const doMeuArquivo = new Map<string, string>();
   const descontoPorChave = new Map<string, { valorDesconto: number; valorItensOriginal: number }>();
   for (const lote of emLotes(despesaIds)) {
-    const { data, error } = await supabase
+    const data = await todasPaginas((de, ate) => supabase
       .from("despesa_comprovantes")
       .select("despesa_id, tipo_documento, storage_bucket, storage_path, valor_desconto, valor_itens_original")
-      .in("despesa_id", lote);
-    if (error) return resultado;
+      .in("despesa_id", lote).order("id").range(de, ate));
+    if (!data) return resultado;
     const porDespesa = new Map<string, LinhaComprovante[]>();
     for (const c of (data ?? []) as LinhaComprovante[]) {
       if (!c.despesa_id) continue;
@@ -82,11 +85,12 @@ export async function carregarNotas(despesaIds: string[]): Promise<Map<string, G
   const caminhos = [...new Set([...doMeuArquivo.values()].map((c) => c.slice(c.indexOf("/") + 1)))];
   const membrosPorChave = new Map<string, Set<string>>();
   for (const lote of emLotes(caminhos)) {
-    const { data } = await supabase
+    const data = await todasPaginas((de, ate) => supabase
       .from("despesa_comprovantes")
       .select("despesa_id, storage_bucket, storage_path")
-      .in("storage_path", lote);
-    for (const c of data ?? []) {
+      .in("storage_path", lote).order("id").range(de, ate));
+    if (!data) return resultado;
+    for (const c of data) {
       if (!c.despesa_id) continue;
       const chave = `${c.storage_bucket}/${c.storage_path}`;
       const conjunto = membrosPorChave.get(chave) ?? new Set<string>();
@@ -99,7 +103,8 @@ export async function carregarNotas(despesaIds: string[]): Promise<Map<string, G
   const todosIds = [...new Set([...membrosPorChave.values()].flatMap((s) => [...s]))];
   const despesas = new Map<string, { valor: number; data: string }>();
   for (const lote of emLotes(todosIds)) {
-    const { data } = await supabase.from("despesas").select("id, valor, data").in("id", lote).is("deleted_at", null);
+    const { data, error } = await supabase.from("despesas").select("id, valor, data").in("id", lote).is("deleted_at", null);
+    if (error) return resultado;
     for (const d of data ?? []) despesas.set(d.id, { valor: d.valor, data: d.data });
   }
 
@@ -116,6 +121,7 @@ export async function carregarNotas(despesaIds: string[]): Promise<Map<string, G
     grupos.set(chave, {
       chave,
       membros,
+      valoresPorId: Object.fromEntries(membros.map(id => [id, despesas.get(id)!.valor])),
       total,
       data,
       valorDesconto: desconto?.valorDesconto ?? null,
@@ -128,51 +134,4 @@ export async function carregarNotas(despesaIds: string[]): Promise<Map<string, G
     if (grupo && grupo.membros.includes(id)) resultado.set(id, grupo);
   }
   return resultado;
-}
-
-export type CandidataColapsada = {
-  /** Despesa avulsa: o proprio id. Nota: id do primeiro item (representante). */
-  id: string;
-  data: string;
-  valor: number;
-  descricao: string | null;
-  membros: string[];
-};
-
-/**
- * Troca os itens de uma mesma nota por UMA candidata com o valor somado -
- * e o que o banco enxerga como um pagamento so.
- */
-export async function colapsarNotas(
-  despesas: { id: string; data: string; valor: number; descricao?: string | null }[]
-): Promise<CandidataColapsada[]> {
-  const notas = await carregarNotas(despesas.map((d) => d.id));
-  const emitidos = new Set<string>();
-  const saida: CandidataColapsada[] = [];
-
-  for (const d of despesas) {
-    const grupo = notas.get(d.id);
-    if (!grupo) {
-      saida.push({ id: d.id, data: d.data, valor: d.valor, descricao: d.descricao ?? null, membros: [d.id] });
-      continue;
-    }
-    if (emitidos.has(grupo.chave)) continue;
-    emitidos.add(grupo.chave);
-    saida.push({
-      id: grupo.membros[0],
-      data: grupo.data,
-      valor: grupo.total,
-      descricao: `Nota com ${grupo.membros.length} itens`,
-      membros: grupo.membros,
-    });
-  }
-  return saida;
-}
-
-/** Ids ja ligados a uma transacao + todos os itens das notas a que pertencem. */
-export async function expandirParaNota(ids: string[]): Promise<Set<string>> {
-  const todos = new Set(ids);
-  const notas = await carregarNotas(ids);
-  for (const grupo of notas.values()) for (const m of grupo.membros) todos.add(m);
-  return todos;
 }

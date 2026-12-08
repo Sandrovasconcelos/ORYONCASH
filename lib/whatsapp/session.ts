@@ -15,7 +15,7 @@ export async function getSession(telefone: string): Promise<Session> {
     .from("whatsapp_sessions")
     .select("telefone, estado_atual, dados_coletados")
     .eq("telefone", telefone)
-    .maybeSingle();
+    .maybeSingle().throwOnError();
 
   if (!data) {
     return { telefone, estado_atual: ESTADO_MENU, dados_coletados: {} };
@@ -39,7 +39,7 @@ export async function saveSession(
     estado_atual,
     dados_coletados,
     updated_at: new Date().toISOString(),
-  });
+  }).throwOnError();
 }
 
 export async function resetSession(telefone: string) {

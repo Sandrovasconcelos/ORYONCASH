@@ -39,15 +39,34 @@ type WebhookPayload = {
   }[];
 };
 
-/**
- * Extrai a primeira mensagem de um payload de webhook do Meta Cloud API.
- * Retorna null para eventos que nao sao mensagens (ex.: status de entrega).
- */
+type Entrada = NonNullable<WebhookPayload["entry"]>[number];
+type Mudanca = NonNullable<Entrada["changes"]>[number];
+type MensagemMeta = NonNullable<NonNullable<Mudanca["value"]>["messages"]>[number];
+
+/** Ordem da entrega da Meta, incluindo todos os entries, changes e messages. */
+export function parseIncomingMessages(payload: unknown): IncomingMessage[] {
+  const saida: IncomingMessage[] = [];
+  const entradas = (payload as WebhookPayload | null)?.entry;
+  for (const entrada of Array.isArray(entradas) ? entradas : []) {
+    for (const mudanca of Array.isArray(entrada?.changes) ? entrada.changes : []) {
+      const lista = mudanca?.value?.messages;
+      for (const mensagem of Array.isArray(lista) ? lista : []) {
+        if (!mensagem || typeof mensagem.from !== "string" || !mensagem.from.trim()) {
+          throw new Error("Mensagem da Meta sem remetente.");
+        }
+        saida.push(normalizar(mensagem));
+      }
+    }
+  }
+  return saida;
+}
+
+/** Compatibilidade com consumidores de uma única mensagem. */
 export function parseIncomingMessage(payload: unknown): IncomingMessage | null {
-  const entry = (payload as WebhookPayload)?.entry?.[0];
-  const value = entry?.changes?.[0]?.value;
-  const message = value?.messages?.[0];
-  if (!message) return null;
+  return parseIncomingMessages(payload)[0] ?? null;
+}
+
+function normalizar(message: MensagemMeta): IncomingMessage {
 
   const from: string = message.from;
   const id: string | null = message.id ?? null;

@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatBRL } from "@/lib/conversation/format";
 import { registrarAtividade } from "@/lib/atividades";
 import { vincularTransacaoADespesa } from "./queries";
-import { carregarNotas, colapsarNotas, expandirParaNota } from "@/lib/despesas/notas";
+import { carregarGruposBanco, candidatasPorPagamento, expandirPagamentos } from "./pagamentos";
 
 /** Lancamentos feitos dias depois do pagamento (nao deu pra lancar no dia). */
 const JANELA_DIAS = 45;
@@ -53,11 +53,11 @@ export async function buscarVinculosPorValor(
       .limit(5000),
     supabase.from("extrato_transacoes").select("despesa_id").not("despesa_id", "is", null),
   ]);
-  const usadas = await expandirParaNota(
+  const usadas = await expandirPagamentos(
     (vinculadas ?? []).map((v) => v.despesa_id).filter((id): id is string => Boolean(id))
   );
   // Itens da mesma nota contam como um lancamento so (o banco paga a nota inteira).
-  const livres = (await colapsarNotas(despesas ?? [])).filter((c) => !c.membros.some((m) => usadas.has(m)));
+  const livres = (await candidatasPorPagamento(despesas ?? [], { inicio: dia(datas[0], -JANELA_DIAS), fim: dia(datas[datas.length - 1], JANELA_DIAS) })).filter((c) => !c.membros.some((m) => usadas.has(m)));
 
   const candidatosDaTransacao = new Map<string, typeof livres>();
   const transacoesDaDespesa = new Map<string, string[]>();
@@ -114,11 +114,11 @@ export async function aceitarVinculoPorValor(input: {
   if (!transacao || transacao.status !== "pendente" || !despesa || despesa.deleted_at) return { ok: false };
 
   // Nota com varios itens: a data (e o vinculo) vale pra nota toda.
-  const grupo = (await carregarNotas([despesa.id])).get(despesa.id);
+  const grupo = (await carregarGruposBanco([despesa.id])).get(despesa.id);
   const alvo = grupo?.membros ?? [despesa.id];
   const valorTotal = grupo?.total ?? despesa.valor;
 
-  if (input.ajustarData && (despesa.data !== transacao.data || alvo.length > 1)) {
+  if (!grupo?.conjunto && input.ajustarData && (despesa.data !== transacao.data || alvo.length > 1)) {
     const { error } = await supabase.from("despesas").update({ data: transacao.data }).in("id", alvo);
     if (error) throw error;
     await registrarAtividade({
@@ -137,8 +137,8 @@ export async function aceitarVinculoPorValor(input: {
   await vincularTransacaoADespesa(transacao.id, despesa.id);
   return {
     ok: true,
-    dataAntiga: despesa.data,
-    dataNova: input.ajustarData ? transacao.data : despesa.data,
+    dataAntiga: grupo?.data ?? despesa.data,
+    dataNova: grupo?.conjunto ? grupo.data : input.ajustarData ? transacao.data : despesa.data,
     valor: valorTotal,
   };
 }

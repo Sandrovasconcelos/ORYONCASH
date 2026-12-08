@@ -9,6 +9,18 @@ export type Json =
 export interface Database {
   public: {
     Tables: {
+      whatsapp_lotes_pagamento: {
+        Row: { id: string; obra_id: string; conta_bancaria_id: string; valor_pago: number; valor_notas: number; data_pagamento: string; motivo_diferenca: string | null; assinatura: string; criado_em: string };
+        Insert: { id?: string; obra_id: string; conta_bancaria_id: string; valor_pago: number; valor_notas: number; data_pagamento: string; motivo_diferenca?: string | null; assinatura: string; criado_em?: string };
+        Update: Partial<Database["public"]["Tables"]["whatsapp_lotes_pagamento"]["Insert"]>;
+        Relationships: [];
+      };
+      whatsapp_lote_documentos: {
+        Row: { hash: string; lote_id: string; tipo: string; storage_bucket: string; storage_path: string; numero_documento: string | null; valor: number; data: string };
+        Insert: { hash: string; lote_id: string; tipo: string; storage_bucket: string; storage_path: string; numero_documento?: string | null; valor: number; data: string };
+        Update: Partial<Database["public"]["Tables"]["whatsapp_lote_documentos"]["Insert"]>;
+        Relationships: [];
+      };
 portal_visita_eventos: {Row:{id:number;link_id:string;evento:string;criado_em:string};Insert:{id?:number;link_id:string;evento:string;criado_em?:string};Update:Partial<Database['public']['Tables']['portal_visita_eventos']['Insert']>;Relationships:[]};
 portal_visita_sessoes: {Row:{token_hash:string;link_id:string;expira_em:string};Insert:{token_hash:string;link_id:string;expira_em:string};Update:Partial<Database['public']['Tables']['portal_visita_sessoes']['Insert']>;Relationships:[]};
 portal_links_visita: {Row:{id:string;obra_id:string;titulo:string;token_hash:string;senha_hash:string;revisoes:string[];evolucao:boolean;download:boolean;expira_em:string;revogado:boolean;criado_por:string;criado_em:string;janela:string;tentativas:number};Insert:{id?:string;obra_id:string;titulo:string;token_hash:string;senha_hash:string;revisoes:string[];evolucao:boolean;download:boolean;expira_em:string;revogado?:boolean;criado_por:string;criado_em?:string;janela?:string;tentativas?:number};Update:Partial<Database['public']['Tables']['portal_links_visita']['Insert']>;Relationships:[]};
@@ -238,6 +250,7 @@ portal_visualizacoes: {Row: {revisao_id:string;arquivo_id:string;}; Insert: {rev
       };
       despesas: {
         Row: {
+          lote_pagamento_id: string | null;
           id: string;
           obra_id: string | null;
           categoria_id: string;
@@ -259,6 +272,7 @@ portal_visualizacoes: {Row: {revisao_id:string;arquivo_id:string;}; Insert: {rev
           deleted_reason: string | null;
         };
         Insert: {
+          lote_pagamento_id?: string | null;
           id?: string;
           obra_id?: string | null;
           categoria_id: string;
@@ -1613,6 +1627,7 @@ portal_visualizacoes: {Row: {revisao_id:string;arquivo_id:string;}; Insert: {rev
       };
       extrato_transacoes: {
         Row: {
+          lote_pagamento_id: string | null;
           id: string;
           extrato_id: string;
           data: string;
@@ -1668,6 +1683,12 @@ portal_visualizacoes: {Row: {revisao_id:string;arquivo_id:string;}; Insert: {rev
     };
     Views: Record<string, never>;
     Functions: {
+      enviar_despesas_para_lixeira: { Args: { p_ids: string[] }; Returns: string[] };
+      whatsapp_fila_enfileirar: { Args: { p_mensagens: Json }; Returns: undefined };
+      whatsapp_fila_reservar: { Args: { p_telefone: string; p_ids: string[]; p_dono: string }; Returns: Json };
+      whatsapp_fila_iniciar: { Args: { p_id: string; p_dono: string }; Returns: boolean };
+      whatsapp_fila_finalizar: { Args: { p_id: string; p_dono: string; p_resultado: string }; Returns: undefined };
+      registrar_lote_notas_whatsapp: { Args: { p: Json }; Returns: string[] };
 portal_visita_tentar:{Args:{p_hash:string};Returns:boolean};portal_eh_operador:{Args:Record<string, never>;Returns:boolean};portal_registrar_revisao:{Args:{p_arquivo:string;p_titulo:string;p_disciplina:string;p_observacao:string;p_documento:string|null};Returns:string}};
   };
 }

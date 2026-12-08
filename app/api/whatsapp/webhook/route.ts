@@ -1,23 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { verifyWebhookSignature, isAllowedNumber } from "@/lib/whatsapp/verify";
-import { parseIncomingMessage } from "@/lib/whatsapp/parse";
+import { parseIncomingMessages } from "@/lib/whatsapp/parse";
 import { handleIncomingMessage } from "@/lib/conversation/engine";
 import { excedeuLimiteDeTaxa } from "@/lib/whatsapp/rateLimit";
 import { registrarEventosMeta } from "@/lib/whatsapp/registrarEventosMeta";
-import {
-  comTimeoutDeAviso,
-  jaProcessadaOuMarcarComoProcessada,
-} from "@/lib/whatsapp/processar";
+import { filaWhatsapp, processarEntrega } from "@/lib/whatsapp/fila";
 
-/**
- * Baixar a midia do WhatsApp + chamar o Gemini pra ler nota/comprovante
- * facilmente passa dos 10s padrao da Vercel (Hobby), matando a funcao no
- * meio do processamento - a mensagem ja tinha sido marcada como
- * "processada" (linha abaixo) mas nunca chega a receber resposta, entao um
- * reenvio de retry da Meta (mesmo wamid) e ignorado pra sempre. 60s e o
- * teto permitido no plano Hobby.
- */
+// O lease da fila dura 90s, superior a toda a execução (incluindo mídia/IA).
 export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
@@ -34,6 +24,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const inicio = Date.now();
   const rawBody = await request.text();
   const signature = request.headers.get("x-hub-signature-256");
 
@@ -41,37 +32,29 @@ export async function POST(request: NextRequest) {
     return new NextResponse("Invalid signature", { status: 401 });
   }
 
-  const payload = JSON.parse(rawBody);
-
-  // Avisos da conta (ban, revisao, alertas, falhas de envio): antes eram
-  // descartados em silencio - e e ali que vem o motivo de um banimento.
-  await registrarEventosMeta(payload);
-
-  const message = parseIncomingMessage(payload);
-
-  // Nao ha mensagem (ex.: evento de status de entrega) - apenas confirma o recebimento.
-  if (!message) {
-    return NextResponse.json({ ok: true });
-  }
-
-  if (await jaProcessadaOuMarcarComoProcessada(message.id)) {
-    return NextResponse.json({ ok: true });
-  }
-
-  if (!(await isAllowedNumber(message.from))) {
-    return NextResponse.json({ ok: true });
-  }
-
-  if (await excedeuLimiteDeTaxa(message.from)) {
-    console.error(`Rate limit excedido pro numero ${message.from}`);
-    return NextResponse.json({ ok: true });
-  }
-
   try {
-    await comTimeoutDeAviso(message.from, handleIncomingMessage(message));
+    const payload: unknown = JSON.parse(rawBody);
+    const mensagens = parseIncomingMessages(payload);
+    // Eventos de conta / entrega não alimentam a máquina de estados.
+    // A fila é obrigatória para mensagens. Nunca recuar para dedup em memória.
+    if (mensagens.length) {
+      const resultado = await processarEntrega(mensagens, filaWhatsapp(),
+        async m => {
+          if (!(await isAllowedNumber(m.from, true))) return false;
+          return await excedeuLimiteDeTaxa(m.from) ? "adiar" : true;
+        },
+        handleIncomingMessage,
+        () => Date.now() - inicio < 12_000,
+      );
+      if (resultado === "repetir") return NextResponse.json({ ok: false }, {
+        status: 503, headers: { "Retry-After": "5" },
+      });
+    }
+    await registrarEventosMeta(payload);
   } catch (error) {
-    console.error("Erro ao processar mensagem do WhatsApp:", error);
+    console.error("Falha na entrega do WhatsApp; verificar fila/migrações.");
     Sentry.captureException(error);
+    return NextResponse.json({ ok: false }, { status: 503, headers: { "Retry-After": "5" } });
   }
 
   return NextResponse.json({ ok: true });

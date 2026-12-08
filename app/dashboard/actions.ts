@@ -16,6 +16,7 @@ import { gerarRelatorioPdfBuffer } from "@/lib/relatorio/pdf";
 import { sendDocument } from "@/lib/whatsapp/messages";
 import { formatDataHoraBrasil } from "@/lib/format-date";
 import { destinoDeVolta } from "@/lib/despesas/destinoDeVolta";
+import { desvincularAnexo } from "@/lib/despesas/desvincular-anexo";
 
 const LIXEIRA_ENTIDADES = {
   obra: { tabela: "obras", nome: "Obra", rota: "/dashboard/obras" },
@@ -1244,20 +1245,11 @@ export async function excluirComprovanteDespesaAction(
 ) {
   await exigirEquipe();
   const despesaId = String(formData.get("despesa_id") ?? "");
-  if (!comprovanteId) return;
+  if (!comprovanteId || !despesaId) return;
 
   const supabase = await createClient();
-  const { data: comprovante } = await supabase
-    .from("despesa_comprovantes")
-    .select("*")
-    .eq("id", comprovanteId)
-    .maybeSingle();
+  const comprovante = await desvincularAnexo(supabase, despesaId, comprovanteId);
   if (!comprovante) return;
-
-  if (comprovante.storage_bucket && comprovante.storage_path) {
-    await supabase.storage.from(comprovante.storage_bucket).remove([comprovante.storage_path]);
-  }
-  await supabase.from("despesa_comprovantes").delete().eq("id", comprovanteId);
 
   const autorNome = await getAutorNomeDashboard();
   const label =

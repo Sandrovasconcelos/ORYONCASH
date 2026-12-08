@@ -49,13 +49,14 @@ function variantesTelefone(numero: string): string[] {
  * (gerenciados pelo dashboard em /dashboard/numeros), no lugar do antigo
  * env var ALLOWED_WHATSAPP_NUMBERS que exigia redeploy para cada numero novo.
  */
-export async function isAllowedNumber(phoneNumber: string): Promise<boolean> {
+export async function isAllowedNumber(phoneNumber: string, estrito = false): Promise<boolean> {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("usuarios_whatsapp")
     .select("telefone, ativo")
     .in("telefone", variantesTelefone(phoneNumber));
 
+  if (estrito && error) throw error;
   return (data ?? []).some((u) => u.ativo);
 }
 

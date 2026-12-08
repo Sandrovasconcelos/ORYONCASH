@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { expandirParaNota } from "@/lib/despesas/notas";
+import { expandirPagamentos } from "@/lib/conciliacao/pagamentos";
 import { formatBRL } from "@/lib/conversation/format";
 import { botaoDashboard, type Teclado } from "@/lib/telegram/interativo";
 
@@ -56,7 +56,7 @@ export async function buscarDespesasSemComprovante(): Promise<DespesaSemComprova
     );
 
   // Pagamento ligado a uma nota vale pra todos os itens dela.
-  const noExtratoComNota = await expandirParaNota(
+  const noExtratoComNota = await expandirPagamentos(
     (noExtrato ?? []).map((t) => t.despesa_id).filter((id): id is string => Boolean(id))
   );
   const comProva = new Set([

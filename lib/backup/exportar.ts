@@ -21,6 +21,8 @@ const TABELAS = [
   "despesas",
   "contas_bancarias",
   "despesa_comprovantes",
+  "whatsapp_lotes_pagamento",
+  "whatsapp_lote_documentos",
   "whatsapp_sessions",
   "usuarios_whatsapp",
   "whatsapp_mensagens_processadas",

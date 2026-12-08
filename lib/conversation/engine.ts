@@ -1,4 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
+import { createHash } from "node:crypto";
+import { ehTelegram } from "@/lib/telegram/ids";
+import { loteDaSessao, receberArquivoLote, responderLote } from "./lote-fluxo";
+import { documentoJaRegistradoEmLote } from "./lote-persistencia";
 import type { IncomingMessage, IncomingMedia } from "@/lib/whatsapp/parse";
 import { sendText, sendButtons } from "@/lib/whatsapp/messages";
 import { getSession, saveSession, resetSession, type Session } from "@/lib/whatsapp/session";
@@ -151,6 +155,7 @@ type Dados = {
   orcamentoEtapas?: OrcamentoEtapa[];
   orcamentoValorTotal?: number | null;
   comprovante?: {
+    hash?: string;
     bucket: string;
     path: string;
     mimeType: string;
@@ -305,6 +310,14 @@ export async function handleIncomingMessage(message: IncomingMessage) {
   delete session.dados_coletados[CHAVE_LISTA_NA_SESSAO];
 
   if (message.media) {
+    const lote = loteDaSessao(session);
+    if (lote) {
+      if (lote.fase !== "arquivos" || !(message.media.mimeType.startsWith("image/") || message.media.mimeType === "application/pdf")) {
+        await sendText(from, "📎 O rascunho continua salvo. Envie uma nota ou um comprovante em imagem/PDF quando solicitado. Para rever o passo atual, digite *listar*.");
+        return;
+      }
+      return handleNotaFiscalRecebida(from, message.media, {forcarNovaDespesa:true, loteEmColeta:true});
+    }
     if (session.estado_atual === ESTADOS.ANEXAR_PAGAMENTO_ARQUIVO) {
       return handleAnexarPagamentoArquivo(from, message.media, session);
     }
@@ -337,6 +350,12 @@ export async function handleIncomingMessage(message: IncomingMessage) {
     await sendMenuPrincipal(from);
     return;
   }
+
+  const lote = loteDaSessao(session);
+  if (lote) return responderLote(from, message, lote, async d => {
+    await processarDocumentoLido(from, d.leitura, { ...d.arquivo,tipoDocumento:"documento_cobranca" }, { forcarNovaDespesa:true, notaSimples:true });
+  });
+  if (message.replyId?.startsWith("lote:")) { await sendText(from, "📎 Esse rascunho não está mais aberto."); return; }
 
   // Pergunta de gasto ("quanto gastei com cimento?") e reconhecida em
   // qualquer estado, nao so no menu - nao faz sentido ficar presa a um
@@ -1268,7 +1287,7 @@ async function handleCadastroFornecedorContato(
 async function handleNotaFiscalRecebida(
   from: string,
   media: IncomingMedia,
-  options: { forcarNovaDespesa?: boolean } = {}
+  options: { forcarNovaDespesa?: boolean; loteEmColeta?: boolean } = {}
 ) {
   await sendText(from, "📄 Recebi seu documento, analisando...");
 
@@ -1290,6 +1309,17 @@ async function handleNotaFiscalRecebida(
   }
 
   if (arquivo) {
+    const hash = createHash("sha256").update(arquivo.buffer).digest("hex");
+    if (!ehTelegram(from) && await documentoJaRegistradoEmLote(hash)) {
+      await sendText(from, "📎 Este arquivo já integra um lançamento confirmado. Nenhuma nova despesa foi criada.");
+      return;
+    }
+    if (options.loteEmColeta) {
+      const lote = loteDaSessao(await getSession(from));
+      if (lote && [...lote.notas, ...(lote.pagamento ? [lote.pagamento] : [])].some(d => d.arquivo.hash===hash)) {
+        await sendText(from,"📎 Este arquivo já está no seu rascunho. Envie apenas o documento que falta."); return;
+      }
+    }
     try {
       invoice = await extractInvoiceData(arquivo.buffer, arquivo.mimeType);
     } catch (error) {
@@ -1299,7 +1329,7 @@ async function handleNotaFiscalRecebida(
     }
 
     try {
-      comprovante = await uploadComprovanteWhatsApp({
+      const salvo = await uploadComprovanteWhatsApp({
         telefone: from,
         mediaId: media.id,
         buffer: arquivo.buffer,
@@ -1316,6 +1346,7 @@ async function handleNotaFiscalRecebida(
         metodoPagamento: invoice?.metodoPagamento ?? null,
         numeroDocumento: invoice?.numeroDocumento ?? null,
       });
+      comprovante = { ...salvo, hash, nomeArquivo: media.nomeArquivo ?? salvo.nomeArquivo };
     } catch (error) {
       console.error("Erro ao salvar comprovante no Storage:", error);
       Sentry.captureException(error, { tags: { fluxo: "nota_fiscal_recebida", etapa: "upload" } });
@@ -1325,6 +1356,10 @@ async function handleNotaFiscalRecebida(
   // Gemini indisponivel: em vez de largar o usuario no preenchimento manual,
   // o arquivo (ja salvo) entra na fila e uma cadeia de tentativas em segundo
   // plano le de novo e retoma a conversa sozinha quando conseguir.
+  if (options.loteEmColeta && (!invoice || !comprovante)) {
+    await sendText(from,"⚠️ Não consegui ler ou guardar este arquivo. O rascunho anterior está intacto. Reenvie apenas o arquivo que faltou.");
+    return;
+  }
   if (!invoice && falhaDoProvedor && comprovante) {
     const agendado = await agendarLeituraPendente({
       telefone: from,
@@ -1353,9 +1388,19 @@ export async function processarDocumentoLido(
   from: string,
   invoiceLido: InvoiceData | null,
   comprovante: Dados["comprovante"] | undefined,
-  options: { forcarNovaDespesa?: boolean } = {}
+  options: { forcarNovaDespesa?: boolean; notaSimples?: boolean; loteEmColeta?: boolean } = {}
 ) {
   let invoice = invoiceLido;
+  if (options.notaSimples && comprovante?.hash && await documentoJaRegistradoEmLote(comprovante.hash)) {
+    await sendText(from,"📎 Este documento já foi registrado em lote. Não lancei a nota novamente."); return;
+  }
+  if (!ehTelegram(from) && !options.notaSimples && comprovante?.hash && invoice &&
+      (options.loteEmColeta || (invoice.tipoDocumento==="documento_cobranca" && invoice.itens.length>0))) {
+    const sessao = await getSession(from);
+    const lote = loteDaSessao(sessao);
+    if (options.loteEmColeta && !lote) { await sendText(from,"📎 O rascunho não está mais aberto. Não registrei o documento."); return; }
+    return receberArquivoLote(from, { leitura:invoice, arquivo:{...comprovante,hash:comprovante.hash} }, lote);
+  }
 
   // O Gemini as vezes classifica certo como comprovante de pagamento mas
   // nao segue a instrucao de devolver um item unico (ex: recibo de Pix sem
@@ -1899,6 +1944,9 @@ async function handleAnexarPagamentoArquivo(
 
   try {
     const { buffer, mimeType } = await downloadWhatsAppMedia(media.id, media.mimeType);
+    if (!ehTelegram(from) && await documentoJaRegistradoEmLote(createHash("sha256").update(buffer).digest("hex"))) {
+      await sendText(from, "📎 Este arquivo já integra um lançamento confirmado. Não anexei novamente."); return;
+    }
     const pagamentoExtraido = await extractInvoiceData(buffer, mimeType);
     const comprovantePagamento = await uploadComprovanteWhatsApp({
       telefone: from,

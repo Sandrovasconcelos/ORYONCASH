@@ -7,6 +7,7 @@ import { SubmitButton } from "../../submit-button";
 import { vincularTransacaoAction, ignorarTransacaoAction, criarDespesaDaTransacaoAction } from "../actions";
 
 type DespesaCandidata = {
+  pagamentoConjunto?: boolean;
   id: string;
   descricao: string | null;
   valor: number;
@@ -149,7 +150,7 @@ export function RevisaoTransacaoModal({
                 </select>
               </label>
               {resultados.length === 0 && <p>Nenhum lançamento encontrado para essa busca.</p>}
-              {selecionado && resultados.some(({d}) => d.id === selecionado && d.data !== transacaoData) && <label>
+                {selecionado && resultados.some(({d}) => d.id === selecionado && !d.pagamentoConjunto && d.data !== transacaoData) && <label>
                 <input type="checkbox" name="usar_data_extrato" /> Ajustar a data do lançamento à do extrato ({transacaoData.split("-").reverse().join("/")})
               </label>}
               <SubmitButton

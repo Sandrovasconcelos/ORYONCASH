@@ -4,7 +4,7 @@ import { casarTransacoes } from "@/lib/conciliacao/matching";
 import { ehMovimentoFinanceiro } from "@/lib/conciliacao/classificar";
 import { classificarAutomaticamente } from "@/lib/caixa/auto";
 import { aplicarRegrasDeIgnorar } from "@/lib/conciliacao/regras";
-import { colapsarNotas, expandirParaNota } from "@/lib/despesas/notas";
+import { candidatasPorPagamento, expandirPagamentos } from "./pagamentos";
 
 const JANELA_BUSCA_DESPESA_DIAS = 3;
 
@@ -326,24 +326,31 @@ async function conciliarAutomaticamente(input: {
     .not("despesa_id", "is", null);
   // Uma nota com varios itens e UM pagamento no banco: os itens viram uma
   // candidata com o valor somado, e se um item ja foi ligado a nota toda esta.
-  const idsJaVinculados = await expandirParaNota(
+  const idsJaVinculados = await expandirPagamentos(
     (jaVinculadas ?? []).map((v) => v.despesa_id).filter((id): id is string => Boolean(id))
   );
 
-  const candidatas = await colapsarNotas(despesasCandidatas ?? []);
+  const candidatas = await candidatasPorPagamento(despesasCandidatas ?? [], {
+    inicio: subtrairDias(input.periodoInicio, JANELA_BUSCA_DESPESA_DIAS),
+    fim: somarDias(input.periodoFim, JANELA_BUSCA_DESPESA_DIAS), conta: input.contaBancariaId,
+  });
   const despesasDisponiveis = candidatas.filter((c) => !c.membros.some((m) => idsJaVinculados.has(m)));
 
   const casamentos = casarTransacoes(input.transacoes, despesasDisponiveis);
   if (casamentos.size === 0) return 0;
 
+  let confirmados = 0;
   for (const [transacaoId, despesaId] of casamentos) {
-    await supabase
+    const { data, error } = await supabase
       .from("extrato_transacoes")
       .update({ despesa_id: despesaId, status: "conciliado" })
-      .eq("id", transacaoId);
+      .eq("id", transacaoId).eq("status", "pendente").select("id").maybeSingle();
+    if (error?.code === "23505") continue; // Outro extrato já vinculou o pagamento.
+    if (error) throw error;
+    if (data) confirmados++;
   }
 
-  return casamentos.size;
+  return confirmados;
 }
 
 /** Transacao de debito ainda sem lancamento (null se ja foi resolvida ou nao existe). */
@@ -363,9 +370,10 @@ export async function vincularTransacaoADespesa(transacaoId: string, despesaId: 
     .from("extrato_transacoes")
     .update({ despesa_id: despesaId, status: "conciliado" })
     .eq("id", transacaoId)
+    .eq("status", "pendente")
     .select("extrato_id")
-    .maybeSingle();
-  if (transacao) await atualizarTotaisDoExtrato(transacao.extrato_id);
+    .single().throwOnError();
+  await atualizarTotaisDoExtrato(transacao.extrato_id);
 }
 
 /** Descarta a transacao (nao e despesa de obra). */

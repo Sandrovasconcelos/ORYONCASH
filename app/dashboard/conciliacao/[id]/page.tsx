@@ -5,7 +5,7 @@ import { formatBRL } from "@/lib/conversation/format";
 import { formatDataBrasil, formatDataHoraBrasil } from "@/lib/format-date";
 import { aceitarTodasSugestoesAction, aceitarVinculoAction, desvincularTransacaoAction, reconciliarExtratoAction } from "../actions";
 import { buscarVinculosPorValor } from "@/lib/conciliacao/vinculosPorValor";
-import { carregarNotas, expandirParaNota } from "@/lib/despesas/notas";
+import { carregarGruposBanco } from "@/lib/conciliacao/pagamentos";
 import { SubmitButton } from "../../submit-button";
 import { RevisaoTransacaoModal } from "./revisao-transacao-modal";
 import { sugerirLancamentos } from "@/lib/conciliacao/sugestoes";
@@ -87,8 +87,8 @@ export default async function ConciliacaoDetalhePage({
 
   const idsLigados = (transacoes ?? []).map((t) => t.despesa_id).filter((id): id is string => Boolean(id));
   // Nota com varios itens = um pagamento so no banco: o vinculo vale pra nota toda.
-  const idsJaVinculados = await expandirParaNota(idsLigados);
-  const notasPorDespesa = await carregarNotas([...idsLigados, ...(despesasCandidatas ?? []).map((d) => d.id)]);
+  const notasPorDespesa = await carregarGruposBanco([...idsLigados, ...despesasCandidatas.map((d) => d.id)]);
+  const idsJaVinculados = new Set(idsLigados.flatMap(id => notasPorDespesa.get(id)?.todosIds ?? [id]));
   const inicio = extrato.periodo_inicio, fim = extrato.periodo_fim;
   const podeConferir = Boolean(contaId && inicio && fim && extrato.status === "concluido");
   const semDebito = [];
@@ -104,13 +104,17 @@ export default async function ConciliacaoDetalhePage({
       for (const t of data) if (t.despesa_id) ligados.add(t.despesa_id);
       if (data.length < 500) break;
     }
+    for (const id of ligados) {
+      for (const membro of notasPorDespesa.get(id)?.todosIds ?? [id]) idsJaVinculados.add(membro);
+    }
     const vistas = new Set<string>();
     for (const d of despesasCandidatas) {
-      if (d.conta_bancaria_id !== contaId || d.data < inicio || d.data > fim) continue;
       const nota = notasPorDespesa.get(d.id);
-      if (ligados.has(d.id) || (nota && (vistas.has(nota.chave) || nota.membros.some(m => ligados.has(m))))) continue;
+      const data = nota?.conjunto ? nota.data : d.data;
+      if (d.conta_bancaria_id !== contaId || data < inicio || data > fim) continue;
+      if (ligados.has(d.id) || (nota && (vistas.has(nota.chave) || nota.todosIds.some(m => ligados.has(m))))) continue;
       if (nota) vistas.add(nota.chave);
-      semDebito.push({ ...d, valor: nota?.total ?? d.valor });
+      semDebito.push({ ...d, data, valor: nota?.total ?? d.valor });
     }
   }
   const jaMostrada = new Set<string>();
@@ -121,7 +125,7 @@ export default async function ConciliacaoDetalhePage({
       if (!nota) return [d];
       if (jaMostrada.has(nota.chave)) return [];
       jaMostrada.add(nota.chave);
-      return [{ ...d, valor: nota.total, descricao: `Nota com ${nota.membros.length} itens${d.descricao ? ` (ex.: ${d.descricao})` : ""}` }];
+      return [{ ...d, pagamentoConjunto: nota.conjunto, data: nota.data, valor: nota.total, descricao: `${nota.descricao}${d.descricao ? ` (ex.: ${d.descricao})` : ""}` }];
     });
 
   const listaCompleta = Boolean(transacoes?.length && transacoes.length === extrato.total_transacoes);
@@ -332,7 +336,7 @@ export default async function ConciliacaoDetalhePage({
                           </p>
                           {notasPorDespesa.get(despesa.id) && (
                             <p className="font-semibold text-brand-red">
-                              🧾 Nota com {notasPorDespesa.get(despesa.id)!.membros.length} itens
+                              🧾 {notasPorDespesa.get(despesa.id)!.descricao}
                             </p>
                           )}
                           <p>

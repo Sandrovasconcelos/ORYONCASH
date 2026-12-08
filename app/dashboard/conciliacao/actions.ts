@@ -170,9 +170,11 @@ export async function vincularTransacaoAction(formData: FormData) {
     .eq("id", transacaoId).eq("extrato_id", extratoId).eq("tipo", "debito")
     .eq("status", "pendente").select("data").single().throwOnError();
   if (vinculo && formData.get("usar_data_extrato") === "on") {
-    const { expandirParaNota } = await import("@/lib/despesas/notas");
-    const ids = await expandirParaNota([despesaId]);
-    await supabase.from("despesas").update({ data: vinculo.data }).in("id", [...ids]).throwOnError();
+    const { carregarGruposBanco } = await import("@/lib/conciliacao/pagamentos");
+    const grupo = (await carregarGruposBanco([despesaId])).get(despesaId);
+    // O lote tem data própria do Pix. Vincular não reescreve a emissão das duas notas.
+    if (!grupo?.conjunto) await supabase.from("despesas").update({ data: vinculo.data })
+      .in("id", grupo?.membros ?? [despesaId]).is("deleted_at", null).throwOnError();
     revalidatePath("/dashboard/despesas");
   }
 

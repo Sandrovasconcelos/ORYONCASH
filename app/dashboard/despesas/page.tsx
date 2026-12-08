@@ -422,7 +422,7 @@ export default async function DespesasPage({
   ).toString();
 
   return (
-    <SelecaoLancamentosProvider>
+    <SelecaoLancamentosProvider key={queryString}>
     <div className="flex flex-col gap-6">
       <div className="rounded-card border border-brand-gray-300/60 bg-white p-5 shadow-card">
         <div className="mb-4 flex flex-col gap-x-4 gap-y-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
@@ -599,6 +599,9 @@ export default async function DespesasPage({
         </div>
       )}
 
+      {despesasPagina.length > 0 && <label className="flex items-center gap-2 text-sm font-semibold md:hidden">
+        <SelecionarTodosCheckbox ids={despesasPagina.map(d => d.id)} /> Selecionar esta página
+      </label>}
       <div className="md:overflow-hidden md:overflow-x-auto md:rounded-card md:border md:border-brand-gray-300/60 md:bg-white md:shadow-card">
         <table className="block w-full text-left text-sm md:table md:min-w-[760px]">
           <thead className="hidden bg-brand-gray-100 text-[11px] uppercase tracking-[0.12em] text-brand-gray-500 md:table-header-group">
@@ -614,7 +617,7 @@ export default async function DespesasPage({
             </tr>
           </thead>
           <tbody className="block md:table-row-group md:divide-y md:divide-brand-gray-300/40">
-            {despesasPagina.map((d) => {
+            {despesasPagina.map((d, indicePagina) => {
               const obraNome = (d.obras as unknown as { nome: string } | null)?.nome ?? "-";
               const categoriaNome =
                 (d.categorias as unknown as { nome: string } | null)?.nome ?? "-";
@@ -642,23 +645,27 @@ export default async function DespesasPage({
 
               return (
                 <Fragment key={d.id}>
-                {grupoNota && grupoNota.indice === 1 && notaCompleta && (
+                {notaCompleta && !despesasPagina.slice(0, indicePagina).some(outro => notasCompletas.get(outro.id)?.chave === notaCompleta.chave) && (
                   <tr
                     className="block md:table-row"
-                    style={{ background: `${grupoNota.cor}0f` }}
+                    style={{ background: `${grupoNota?.cor ?? "#296dd1"}0f` }}
                   >
                     <td
                       colSpan={6}
                       className="block border-b-2 px-4 py-3 md:table-cell md:px-5"
-                      style={{ borderColor: grupoNota.cor }}
+                      style={{ borderColor: grupoNota?.cor ?? "#296dd1" }}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
                         <p className="flex items-center gap-1.5 text-xs font-extrabold text-brand-black">
-                          <span style={{ color: grupoNota.cor }}>🧾</span>
+                          <span style={{ color: grupoNota?.cor ?? "#296dd1" }}>🧾</span>
                           Nota com {notaCompleta.membros.length} itens
                           {fornecedorNome !== "-" ? ` · ${fornecedorNome}` : ""}
                         </p>
                         <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-brand-sm border border-brand-gray-300 bg-white px-3 font-bold">
+                            <SelecionarTodosCheckbox ids={notaCompleta.membros} label="Selecionar todos os itens desta nota, inclusive fora desta página" />
+                            Selecionar nota inteira ({notaCompleta.membros.length})
+                          </label>
                           {notaCompleta.valorDesconto != null && (
                             <span className="text-brand-gray-400 line-through">
                               {formatBRL(notaCompleta.valorItensOriginal ?? 0)}
@@ -939,7 +946,8 @@ export default async function DespesasPage({
           </div>
         </div>
       )}
-      <SelecaoActionBar />
+      <SelecaoActionBar valores={Object.assign(Object.fromEntries(despesasPagina.map(d => [d.id, d.valor])),
+        ...[...new Set(notasCompletas.values())].map(nota => nota.valoresPorId))} />
     </div>
     </SelecaoLancamentosProvider>
   );
