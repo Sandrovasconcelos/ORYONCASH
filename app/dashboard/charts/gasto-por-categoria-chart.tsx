@@ -1,91 +1,60 @@
-"use client";
-
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  LabelList,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Building2, ChevronDown, ChevronRight, Package, Tags, Truck } from "lucide-react";
+import Link from "next/link";
+import type { CategoriaBreakdown } from "@/lib/dashboard/queries";
 import { formatBRL } from "@/lib/conversation/format";
+import s from "../visao.module.css";
 
-type Item = { nome: string; total: number };
+const grupos = {
+  categoria: { nome:"Gastos por categoria", Icon:Tags, cor:"#4864ca" },
+  material: { nome:"Materiais", Icon:Package, cor:"#187e82" },
+  fornecedor: { nome:"Principais fornecedores", Icon:Truck, cor:"#6550b7" },
+  obra: { nome:"Comparativo entre obras", Icon:Building2, cor:"#435470" },
+};
+const cores = ["#435ac6","#177e80","#df8833","#9160c2","#ce5372"];
 
-function TooltipConteudo({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: { payload: Item }[];
-}) {
-  if (!active || !payload?.length) return null;
-  const item = payload[0].payload;
-  return (
-    <div className="rounded-brand-sm border border-brand-gray-300/60 bg-white px-3 py-2 text-xs shadow-card">
-      <p className="font-medium text-brand-black">{item.nome}</p>
-      <p className="text-brand-gray-500">{formatBRL(item.total)}</p>
-    </div>
-  );
+export const percentual = (n:number) => n > 0 && n < 0.1 ? "<0,1%" :
+  n.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%";
+
+export function ListaCurta({linhas}: {linhas:React.ReactNode[]}) {
+  return <>
+    {linhas.slice(0,5)}
+    {linhas.length > 5 && <details className={s.more}>
+      <summary><span>Ver mais ({linhas.length-5})</span><span>Mostrar menos</span><ChevronDown size={16}/></summary>
+      {linhas.slice(5)}
+    </details>}
+  </>;
 }
 
-export function GastoPorCategoriaChart({ itens }: { itens: Item[] }) {
-  const dados = [...itens]
-    .filter((i) => i.total > 0)
-    .sort((a, b) => b.total - a.total);
-
-  if (dados.length === 0) {
-    return (
-      <p className="py-8 text-center text-sm text-brand-gray-500">
-        Sem despesas registradas ainda.
-      </p>
-    );
-  }
-
-  return (
-    <ResponsiveContainer width="100%" height={Math.max(160, dados.length * 40)}>
-      <BarChart
-        data={dados}
-        layout="vertical"
-        margin={{ top: 0, right: 72, bottom: 0, left: 0 }}
-        barCategoryGap={10}
-      >
-        <CartesianGrid
-          horizontal={false}
-          stroke="var(--chart-grid)"
-          strokeDasharray="0"
-        />
-        <XAxis
-          type="number"
-          tickFormatter={(v) => formatBRL(v)}
-          tick={{ fill: "var(--chart-muted)", fontSize: 11 }}
-          axisLine={{ stroke: "var(--chart-axis)" }}
-          tickLine={false}
-        />
-        <YAxis
-          type="category"
-          dataKey="nome"
-          width={140}
-          tick={{ fill: "var(--chart-ink-secondary)", fontSize: 12 }}
-          axisLine={{ stroke: "var(--chart-axis)" }}
-          tickLine={false}
-        />
-        <Tooltip content={<TooltipConteudo />} cursor={{ fill: "var(--chart-grid)" }} />
-        <Bar dataKey="total" radius={[0, 4, 4, 0]} maxBarSize={22}>
-          {dados.map((item) => (
-            <Cell key={item.nome} fill="var(--chart-1)" />
-          ))}
-          <LabelList
-            dataKey="total"
-            position="right"
-            formatter={(value: unknown) => formatBRL(Number(value ?? 0))}
-            style={{ fill: "var(--chart-ink-secondary)", fontSize: 11, fontWeight: 600 }}
-          />
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
-  );
+export function GastoPorCategoriaChart({itens, obra, tipo}: {
+  itens:CategoriaBreakdown[]; obra:string; tipo:keyof typeof grupos;
+}) {
+  const {nome, Icon, cor} = grupos[tipo];
+  const dados = itens.filter(i=>i.total>0).sort((a,b)=>b.total-a.total);
+  const categoria = tipo==="categoria";
+  const comparar = tipo==="obra";
+  return <section className={s.panel}>
+    <h3><Icon/>{nome}</h3>
+    <p className={s.sub}>{comparar ? "Participação no gasto de todas as obras" : "Participação no gasto total da obra"}</p>
+    {!dados.length ? <p className={s.empty}>Sem despesas registradas.</p> : <>
+      {categoria && <div className={s.segments} aria-hidden="true">
+        {dados.slice(0,5).map((item,i)=><span key={item.id} style={{width:item.percentual+"%",background:cores[i]}}/>)}
+      </div>}
+      <ListaCurta linhas={dados.map((item,i)=>{
+        const ativa = comparar && item.id===obra;
+        const href = comparar ? {obra:item.id} : {obra,[tipo]:item.id};
+        return <Link key={item.id} href={{pathname:"/dashboard/despesas",query:href}} prefetch={false} className={s.ranking}>
+          <div className={s.row}>
+            {categoria ? <i style={{background:cores[i] ?? "#c2cad7"}}/> : <span className={s.rank}>{i+1}</span>}
+            <div className={s.name}>{item.nome}{ativa && <small>Selecionada</small>}</div>
+            <strong>{formatBRL(item.total)}</strong>
+            <span className={s.share}>{percentual(item.percentual)}</span>
+            <ChevronRight size={15}/>
+          </div>
+          {!categoria && <div className={s.track}>
+            <span style={{width: Math.min(100,item.percentual)+"%",background:ativa?"#d92332":cor}}/>
+          </div>}
+        </Link>;
+      })}/>
+    </>}
+  </section>;
 }

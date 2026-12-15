@@ -1,52 +1,38 @@
 "use client";
 
 import { useState } from "react";
+import { ChartNoAxesCombined, History, ListFilter } from "lucide-react";
+import s from "./visao.module.css";
 
-const ABAS = [
-  { id: "resumo", label: "Resumo", descricao: "Indicadores e gráficos" },
-  { id: "detalhes", label: "Detalhes", descricao: "Categorias, etapas e materiais" },
-  { id: "atividades", label: "Atividades", descricao: "Últimas alterações" },
-] as const;
+const abas = [
+  { label: "Resumo", Icon: ChartNoAxesCombined },
+  { label: "Detalhes", Icon: ListFilter },
+  { label: "Atividades", Icon: History },
+];
 
-type AbaId = (typeof ABAS)[number]["id"];
-
-export function DashboardTabs({
-  resumo,
-  detalhes,
-  atividades,
-}: {
-  resumo: React.ReactNode;
-  detalhes: React.ReactNode;
-  atividades: React.ReactNode;
+export function DashboardTabs({ resumo, detalhes, atividades }: {
+  resumo: React.ReactNode; detalhes: React.ReactNode; atividades: React.ReactNode;
 }) {
-  const [aba, setAba] = useState<AbaId>("resumo");
-  const paineis: Record<AbaId, React.ReactNode> = { resumo, detalhes, atividades };
-
-  return (
-    <div className="flex flex-col gap-6">
-      <div
-        role="tablist"
-        aria-label="Seções do dashboard"
-        className="flex gap-4 border-b border-gray-200"
-      >
-        {ABAS.map((item) => {
-          const ativo = aba === item.id;
-
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={ativo}
-              onClick={() => setAba(item.id)}
-              className={"border-b-2 px-1 py-2 text-sm font-semibold " + (ativo ? "border-brand-red text-black" : "border-transparent text-gray-600")}
-              title={item.descricao}
-            >{item.label}</button>
-          );
-        })}
-      </div>
-
-      {paineis[aba]}
+  const [aba, selecionar] = useState(0);
+  return <>
+    <div className={s.tabs} role="tablist" aria-label="Seções do painel">
+      {abas.map(({label, Icon}, i) =>
+        <button key={label} type="button" role="tab" id={"aba-"+i} aria-selected={aba===i}
+          aria-controls="conteudo-painel" tabIndex={aba===i ? 0 : -1} onClick={()=>selecionar(i)}
+          onKeyDown={e=>{
+            const n = abas.length;
+            const destino = ({ArrowLeft:(i+n-1)%n, ArrowRight:(i+1)%n, Home:0, End:n-1} as Record<string,number>)[e.key];
+            if (destino == null) return;
+            e.preventDefault();
+            selecionar(destino);
+            document.getElementById("aba-"+destino)?.focus();
+          }}>
+          <Icon size={17}/>{label}
+        </button>
+      )}
     </div>
-  );
+    <div id="conteudo-painel" role="tabpanel" aria-labelledby={"aba-"+aba}>
+      {[resumo, detalhes, atividades][aba]}
+    </div>
+  </>;
 }

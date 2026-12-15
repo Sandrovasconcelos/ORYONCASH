@@ -1,122 +1,58 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
+import { ChevronRight, Layers, Package, Search, Tags } from "lucide-react";
 import { formatBRL } from "@/lib/conversation/format";
 import type { CategoriaBreakdown, EtapaBreakdown } from "@/lib/dashboard/queries";
+import s from "./visao.module.css";
 
-type Item = CategoriaBreakdown | EtapaBreakdown;
+const opcoes = [
+  {titulo:"Categorias", chave:"categoria", Icon:Tags},
+  {titulo:"Etapas", chave:"etapa", Icon:Layers},
+  {titulo:"Materiais", chave:"material", Icon:Package},
+] as const;
 
-function temOrcamento(item: Item): item is EtapaBreakdown {
-  return "valorOrcado" in item && item.valorOrcado !== null && item.valorOrcado! > 0;
-}
+const normalizar = (v:string)=>v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
 
-export function BreakdownList({
-  titulo,
-  itens,
-  getIcon,
-  filtroParam,
-  obraId,
-}: {
-  titulo: string;
-  itens: Item[];
-  getIcon: (nome: string) => string;
-  filtroParam: "categoria" | "etapa" | "material";
-  obraId: string;
+export function BreakdownList({obra,categorias,etapas,materiais}:{
+  obra:string; categorias:CategoriaBreakdown[]; etapas:EtapaBreakdown[]; materiais:CategoriaBreakdown[];
 }) {
-  return (
-    <div className="rounded-card border border-brand-gray-300/60 bg-white p-5 shadow-card">
-      <p className="text-sm font-semibold text-brand-black mb-4">
-        {titulo}
-      </p>
-      <ul className="flex flex-col gap-1">
-        {itens.map((item) => {
-          const comOrcamento = temOrcamento(item);
-          const estourado = comOrcamento && item.estourado;
-          const destacar = estourado || item.maiorGasto;
-
-          const percentualBarra = comOrcamento
-            ? (item.total / item.valorOrcado!) * 100
-            : item.percentual;
-
-          return (
-            <li
-              key={item.id}
-              className={
-                destacar
-                  ? estourado
-                    ? "rounded-brand-lg border border-status-danger/30 bg-status-danger/5"
-                    : "rounded-brand-lg border border-status-warning/30 bg-status-warning/5"
-                  : ""
-              }
-            >
-              <Link
-                href={`/dashboard/despesas?obra=${obraId}&${filtroParam}=${item.id}`}
-                className="flex items-start gap-3 p-3 rounded-brand-lg transition-colors hover:bg-brand-gray-100"
-              >
-                <div
-                  className={
-                    destacar
-                      ? estourado
-                        ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-brand-sm bg-status-danger/15 text-base"
-                        : "flex h-9 w-9 shrink-0 items-center justify-center rounded-brand-sm bg-status-warning/15 text-base"
-                      : "flex h-9 w-9 shrink-0 items-center justify-center rounded-brand-sm bg-brand-gray-100 text-base"
-                  }
-                >
-                  {getIcon(item.nome)}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-medium text-sm text-brand-gray-700">
-                      {item.nome}
-                    </span>
-                    <span className="shrink-0 font-semibold text-sm text-brand-black">
-                      {formatBRL(item.total)}
-                      {comOrcamento && (
-                        <span className="ml-1 font-normal text-xs text-brand-gray-500">
-                          / {formatBRL(item.valorOrcado!)}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-
-                  {estourado && (
-                    <span className="mt-1 inline-block rounded-full bg-status-danger/15 px-2 py-0.5 text-[10px] font-semibold text-status-danger">
-                      Orçamento estourado
-                    </span>
-                  )}
-                  {!estourado && item.maiorGasto && (
-                    <span className="mt-1 inline-block rounded-full bg-status-warning/15 px-2 py-0.5 text-[10px] font-semibold text-status-warning">
-                      Maior Gasto
-                    </span>
-                  )}
-
-                  <div className="mt-2 h-1.5 w-full rounded-full bg-brand-gray-100">
-                    <div
-                      className={
-                        estourado
-                          ? "h-1.5 rounded-full bg-status-danger"
-                          : destacar
-                            ? "h-1.5 rounded-full bg-status-warning"
-                            : "h-1.5 rounded-full bg-brand-red"
-                      }
-                      style={{ width: `${Math.min(100, percentualBarra)}%` }}
-                    />
-                  </div>
-                  <p className="mt-1 text-xs text-brand-gray-500">
-                    {percentualBarra.toFixed(1)}%{" "}
-                    {comOrcamento ? "do orçado" : "das despesas"}
-                  </p>
-                </div>
-              </Link>
-            </li>
-          );
-        })}
-
-        {itens.length === 0 && (
-          <li className="py-6 text-center text-sm text-brand-gray-500">
-            Nenhum registro ainda.
-          </li>
-        )}
-      </ul>
+  const [indice, selecionar] = useState(0);
+  const [busca, buscar] = useState("");
+  const {chave} = opcoes[indice];
+  const termo = normalizar(busca);
+  const itens = [categorias,etapas,materiais][indice]
+    .filter(i=>normalizar(i.nome).includes(termo)).sort((a,b)=>b.total-a.total);
+  return <section className={s.panel}>
+    <h2>Detalhes da obra</h2>
+    <p className={s.sub}>Todos os períodos · Selecione uma linha para abrir os lançamentos.</p>
+    <div className={s.filters}>
+      <div>
+        {opcoes.map(({titulo,Icon},i)=><button type="button" key={titulo} aria-pressed={indice===i}
+          onClick={()=>{selecionar(i);buscar("")}}><Icon size={16}/>{titulo}</button>)}
+      </div>
+      <label><Search size={17}/><input aria-label="Buscar por nome" placeholder="Buscar por nome" type="search"
+        value={busca} onChange={e=>buscar(e.target.value)}/></label>
     </div>
-  );
+    {!itens.length && <p className={s.empty} role="status">{termo?"Nenhum resultado para esta busca.":"Nenhum registro ainda."}</p>}
+    {itens.map(item=>{
+      const etapa = item as Partial<EtapaBreakdown>;
+      const limite = etapa.valorOrcado ?? 0;
+      const taxa = limite>0 ? item.total/limite*100 : item.percentual;
+      return <Link key={item.id} className={s.ranking} prefetch={false}
+        href={{pathname:"/dashboard/despesas",query:{obra,[chave]:item.id}}}>
+        <div className={s.row}>
+          <div className={s.name}>{item.nome}
+            {etapa.estourado ? <small className={s.alert}>Acima do orçamento</small> : item.maiorGasto && <small>Maior gasto</small>}
+          </div>
+          <strong>{formatBRL(item.total)}</strong><ChevronRight size={16}/>
+        </div>
+        <div className={s.track}><span style={{width:Math.min(100,taxa)+"%",background:etapa.estourado?"#cf273b":"#435ac6"}}/></div>
+        <div className={s.caption}>{taxa.toLocaleString("pt-BR",{maximumFractionDigits:1})}%
+          {limite>0 ? " de "+formatBRL(limite)+" orçados" : " das despesas"}
+        </div>
+      </Link>;
+    })}
+  </section>;
 }
