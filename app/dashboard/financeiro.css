@@ -1,0 +1,108 @@
+.oc-shell {
+  background: #f4f6f9;
+  color: #17191d;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  --shadow-card: 0 1px 3px #14233a08;
+}
+.oc-shell .oc-button {box-shadow:none; min-height:42px; border-radius:9px; font-weight:600}
+.oc-shell :focus-visible {outline: 2px solid #2563eb; outline-offset:2px}
+.oc-top {display:flex; align-items:center; gap:16px; background:#fff; padding:0 20px; min-height:64px; border-bottom:1px solid #e1e5eb}
+.oc-heading {display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:20px}
+.oc-heading h1 {font-size:clamp(24px, 3vw, 34px); font-weight:700; line-height:1.2; letter-spacing:-.035em}
+.oc-panel {background:white; border:1px solid #e1e5eb; border-radius:13px; min-width:0}
+.oc-heading .oc-button {width:auto}
+html:has(.oc-shell dialog[open]) {overflow:hidden;scrollbar-gutter:stable}
+body:has(.oc-shell) {overflow-x:clip}
+.oc-shell .oc-filtros fieldset {align-items:center}
+.oc-shell .oc-filtros legend {font-size:0}
+@media (max-width:1023px) {
+  .oc-shell main {padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+  .oc-top {min-height:50px; padding:0 16px}
+  .oc-shell:has(.oc-selection) .oc-mobile-nav {display:none}
+}
+@media print {
+ .oc-shell {background:white}
+ .oc-shell main {padding:0}
+ .oc-top {display:none}
+}
+
+.oc-list {container: ledger / inline-size}
+.oc-filtros .oc-button,.oc-drawer .oc-button {width:auto}
+.oc-filtros select,.oc-drawer :is(select,input,textarea),.oc-drawer label {min-width:0;max-width:100%}
+.oc-filtros fieldset {gap:6px;min-width:0;flex-wrap:nowrap}
+.oc-filtros legend {position:absolute;clip-path:inset(50%)}
+.oc-filtros fieldset label {min-width:0}
+.oc-filtros fieldset input {min-width:0;max-width:100%;min-height:40px}
+.oc-ledger {border-collapse:collapse}
+.oc-ledger th,.oc-ledger td {padding:13px 9px}
+.oc-ledger th {font-weight:600;background:#fafbfc}
+.oc-ledger tr {border-bottom:1px solid #e6e9ee}
+.oc-ledger tr:last-child {border:0}
+.oc-ledger td:first-child,.oc-ledger th:first-child {padding-left:16px}
+.oc-entry:hover {background:#fafbfd}
+.oc-entry:has(.oc-check input:checked) {background:#eff6ff}
+.oc-name {width:100%;overflow-wrap:anywhere}
+.oc-bank > span {min-width:max-content}
+.oc-bank svg {flex-shrink:0}
+.oc-shell .oc-drawer [role=tablist] {display:grid; grid-template-columns:1fr max-content 1fr}
+.oc-shell .oc-drawer [role=tab] {white-space:nowrap}
+.oc-drawer [data-aba-id=dados] section > .grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:360px){
+ .oc-shell .oc-drawer [role=tab] {padding-inline:2px;font-size:12px}
+ .oc-drawer [data-aba-id=dados] section > .grid,.oc-drawer form section > .grid {grid-template-columns:minmax(0,1fr)}
+ .oc-drawer footer .oc-button {padding-inline:10px}
+}
+
+.oc-shell .oc-drawer footer .oc-button {width:auto}
+@media (max-width:1023px) {
+ .oc-shell .oc-top {min-width:0}
+ .oc-shell main {min-width:0}
+}
+.oc-cat {min-width:110px;overflow-wrap:anywhere}
+.oc-amount {font-size:16px;text-align:right;font-weight:700;white-space:nowrap}
+.oc-date {white-space:nowrap}
+.oc-pagecheck {display:none}
+.oc-drawer {font-weight:400;font-size:15px;white-space:normal;overflow-wrap:anywhere}
+.oc-drawer .font-display {font-family:inherit}
+.oc-drawer form {padding-bottom:0}
+.oc-drawer [role=tab] {padding-inline:4px;min-width:0;font-size:13px}
+.oc-drawer [data-aba-id=documentos] > div {grid-template-columns:minmax(0,1fr)}
+.oc-drawer form > div.sticky {padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.oc-shell .oc-selection {max-height:45dvh;overflow-y:auto}
+@media (prefers-reduced-motion:no-preference) {
+  .oc-drawer[open] {animation:entradaPainel .18s ease-out}
+}
+@keyframes entradaPainel {from {transform:translateX(24px);opacity:0} to {transform:translateX(0);opacity:1}}
+@container ledger (max-width:910px) {
+  .oc-pagecheck {display:flex;min-height:36px}
+  .oc-ledger,.oc-ledger tbody,.oc-ledger tr,.oc-ledger td {display:block}
+  .oc-ledger thead {display:none}
+  .oc-ledger tr.oc-entry {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px 6px;padding:14px}
+  .oc-ledger .oc-entry td {padding:0;min-width:0}
+  .oc-ledger .oc-entry .oc-check {grid-area:1/3;text-align:center}
+  .oc-amount {grid-area:1/2;font-size:15px}
+  .oc-name {grid-area:1/1/3/2;align-self:start}
+  .oc-date {grid-area:2/2;color:#4b5563;text-align:right;font-size:13px}
+  .oc-cat {grid-area:3/1/4/4;display:flex!important;align-items:center;gap:8px;font-size:12px;color:#4b5563}
+  .oc-docs {grid-area:4/1}
+  .oc-bank {grid-area:4/2;text-align:right}
+  .oc-delete {grid-area:4/3}
+}
+@container ledger (max-width:480px) {
+  .oc-heading {margin-bottom:0}
+  .oc-filtros fieldset {flex-basis:100%}
+  .oc-filtros fieldset label {width:50%}
+  .oc-filtros .oc-button {padding-inline:10px}
+  .oc-filtros input[type=date] {width:100%;padding-inline:3px;font-size:14px}
+  .oc-filtros input[name=busca] {font-size:16px}
+  .oc-ledger tr.oc-entry {padding:12px 10px}
+  .oc-name > button > strong {font-size:15px}
+  .oc-name {grid-area:1/1/3/2}
+}
+@container ledger (max-width:350px) {
+  .oc-name {grid-area:1/1/2/3}
+  .oc-amount {grid-area:2/2/3/4}
+  .oc-date {grid-area:2/1;text-align:left}
+  .oc-filtros label:has(input[name=busca]) {flex-basis:155px}
+}

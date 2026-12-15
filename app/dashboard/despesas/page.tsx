@@ -5,14 +5,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatBRL } from "@/lib/conversation/format";
 import { rotuloOrigem } from "@/lib/origem";
 import { deleteDespesaAction } from "../actions";
-import { CadastroModal } from "../cadastro-modal";
-import { ActionIcon } from "../action-icon";
-import { IconeNome } from "../icone-svg";
+import { ObraTopo } from "../obra-topo";
+import { SituacaoBanco } from "../situacao";
+import { consultarSituacoes } from "@/lib/dashboard/painel-financeiro";
+import { CalendarDays, CreditCard, FileText, Download, Search, SlidersHorizontal, ReceiptText } from "lucide-react";
+
 import { FormularioEdicao } from "./formulario-edicao";
 import { FormularioNovo } from "./formulario-novo";
 import { hojeNoBrasil } from "@/lib/conversation/queries";
 import { DeleteButton } from "./delete-button";
-import { OpenDespesaModalButton } from "./open-despesa-modal-button";
+import { PainelLancamento } from "./open-despesa-modal-button";
 import { PorPaginaSelect } from "./por-pagina-select";
 import { SelecaoLancamentosProvider } from "./selecao-context";
 import { DespesaCheckbox, SelecionarTodosCheckbox } from "./despesa-checkbox";
@@ -89,9 +91,11 @@ export default async function DespesasPage({
     busca?: string;
     pagina?: string;
     porPagina?: string;
+    novo?: string;
+    detalhe?: string;
   }>;
 }) {
-  const params = await searchParams;
+  const {novo, detalhe, ...params} = await searchParams;
   const inicio = params.dataInicio || params.data;
   const fim = params.dataFim || inicio;
   const supabase = createAdminClient();
@@ -376,7 +380,7 @@ export default async function DespesasPage({
   const totalPaginas = Math.max(1, Math.ceil(despesas.length / porPagina));
   const paginaSolicitada = Number(params.pagina);
   const paginaAtual =
-    Number.isFinite(paginaSolicitada) && paginaSolicitada >= 1
+    Number.isInteger(paginaSolicitada) && paginaSolicitada >= 1
       ? Math.min(paginaSolicitada, totalPaginas)
       : 1;
   const inicioPagina = (paginaAtual - 1) * porPagina;
@@ -392,8 +396,12 @@ export default async function DespesasPage({
     (d) => comprovantesPorDespesa.get(d.id) ?? []
   );
   // Notas e links dos arquivos sao independentes: carrega juntos.
-  const [notasCompletas] = await Promise.all([
+  const [notasCompletas, situacoes, atividades] = await Promise.all([
     promessaNotas,
+    consultarSituacoes(despesasPagina),
+    consultarEmLotes<string,{entidade_id:string|null;created_at:string;resumo:string}>(despesasPagina.map(d=>d.id), ids=>
+      supabase.from("atividades").select("entidade_id,created_at,resumo")
+        .eq("entidade","despesa").in("entidade_id",ids).order("created_at",{ascending:false})),
     Promise.all(
       comprovantesDaPaginaAtual.map(async (comprovante) => {
         const { data: signed } = await supabase.storage
@@ -423,80 +431,42 @@ export default async function DespesasPage({
 
   return (
     <SelecaoLancamentosProvider key={queryString}>
-    <div className="flex flex-col gap-6">
-      <div className="rounded-card border border-brand-gray-300/60 bg-white p-5 shadow-card">
-        <div className="mb-4 flex flex-col gap-x-4 gap-y-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-          <div className="sm:flex-[1_1_14rem]">
-            <p className="text-sm font-semibold text-brand-black">Lançamentos</p>
-            <p className="mt-1 text-xs text-brand-gray-500">
-              Visualize, filtre, edite e gere relatório das despesas registradas.
-            </p>
-          </div>
-          <div className="flex max-w-full flex-wrap items-center gap-2 sm:gap-3 [&>*]:shrink-0">
-            <div className="whitespace-nowrap rounded-brand-sm bg-brand-gray-100 px-4 py-2 text-right">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-brand-gray-500">
-                Total filtrado
-              </p>
-              <p className="font-display text-lg font-bold text-brand-red">
-                {formatBRL(totalFiltrado)}
-              </p>
-            </div>
-            <Link
-              href="/dashboard/despesas/calendario"
-              className="rounded-brand-sm border border-brand-gray-300 bg-white px-4 py-2 text-sm font-semibold text-brand-gray-700 hover:border-brand-red/40 hover:text-brand-red"
-            >
-              📅 Calendário
-            </Link>
-            <CadastroModal
-              titulo="Novo lançamento"
-              descricao="Registre uma despesa direto pelo dashboard."
-              botao="+ Novo lançamento"
-              variante="primario"
-            >
+    <div className="oc-list flex min-w-0 flex-col gap-3">
+      <ObraTopo obras={obras ?? []} atual={params.obra ?? ""} filtros={queryString}/>
+      <header className="oc-heading">
+        <h1>Lançamentos</h1>
+        <PainelLancamento inicial={novo==="1"} formulario={
               <FormularioNovo
                 hoje={hojeNoBrasil()}
+                obraInicial={params.obra}
                 obras={obras ?? []}
                 categorias={categorias ?? []}
                 etapas={etapas ?? []}
                 materiais={materiais ?? []}
                 fornecedores={fornecedores ?? []}
               />
-            </CadastroModal>
-          </div>
-        </div>
-
-        <form id="filtros-lancamentos" className="flex flex-wrap items-end gap-3">
-          {params.etapa && <input type="hidden" name="etapa" value={params.etapa} />}
-          {params.fornecedor && <input type="hidden" name="fornecedor" value={params.fornecedor} />}
-          <PeriodoLancamentos key={`${inicio}:${params.dataFim}`} inicio={inicio} fim={params.dataFim} />
-          <label className="flex min-w-full flex-1 basis-full flex-col gap-1 text-xs font-semibold text-brand-gray-500 sm:min-w-64 sm:basis-auto">
-            Buscar
-            <input
-              type="text"
-              name="busca"
-              defaultValue={params.busca ?? ""}
-              placeholder="Nome do item, material, fornecedor ou descrição"
-              className="w-full rounded-brand-sm border border-brand-gray-300 bg-transparent px-3 py-2 text-sm font-normal text-brand-black outline-none focus:border-brand-red"
-            />
+        }>
+          <span className="sm:hidden">+ Novo</span><span className="hidden sm:inline">+ Novo lançamento</span>
+        </PainelLancamento>
+      </header>
+      <div className="oc-panel p-3 sm:p-5">
+        <form id="filtros-lancamentos" className="oc-filtros flex flex-wrap items-center gap-2">
+          {params.obra && <input type="hidden" name="obra" value={params.obra}/>}
+          <label className="flex min-h-11 min-w-0 flex-[1_1_215px] items-center gap-2 rounded-lg border border-gray-200 px-3">
+            <Search size={18} className="shrink-0"/>
+            <input name="busca" aria-label="Buscar lançamento" defaultValue={params.busca ?? ""} placeholder="Buscar lançamento" className="min-w-0 flex-1 py-2"/>
           </label>
-
-          <label className="flex min-w-48 flex-col gap-1 text-xs font-semibold text-brand-gray-500">
-            Obra
-            <select
-              name="obra"
-              defaultValue={params.obra ?? ""}
-              className="rounded-brand-sm border border-brand-gray-300 bg-transparent px-3 py-2 text-sm font-normal text-brand-black outline-none focus:border-brand-red"
-            >
-              <option value="">Todas as obras</option>
-              {(obras ?? []).map((obra) => (
-                <option key={obra.id} value={obra.id}>
-                  {obra.nome}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex min-w-48 flex-col gap-1 text-xs font-semibold text-brand-gray-500">
+          <button type="submit" className="oc-button oc-button-dark">Buscar</button>
+          <PeriodoLancamentos key={String(inicio)+params.dataFim} inicio={inicio} fim={params.dataFim}/>
+          <Link href="/dashboard/despesas/calendario" aria-label="Calendário" title="Calendário" className="oc-button oc-button-soft"><CalendarDays size={18}/></Link>
+          <button type="submit" formAction="/dashboard/despesas/relatorio" className="oc-button oc-button-soft">
+            <Download size={17}/> Relatório
+          </button>
+          {queryString && <Link href="/dashboard/despesas" className="p-2 text-sm font-semibold text-gray-600">Limpar</Link>}
+          <details className="basis-full" open={Boolean(params.material||params.categoria||params.fornecedor||params.etapa)}>
+            <summary className="flex min-h-10 w-fit cursor-pointer items-center gap-2 text-sm font-semibold"><SlidersHorizontal size={17}/>Filtros e exibição</summary>
+            <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-brand-gray-500">
             Categoria
             <select
               name="categoria"
@@ -512,7 +482,7 @@ export default async function DespesasPage({
             </select>
           </label>
 
-          <label className="flex min-w-56 flex-col gap-1 text-xs font-semibold text-brand-gray-500">
+          <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-brand-gray-500">
             Material
             <select
               name="material"
@@ -533,49 +503,28 @@ export default async function DespesasPage({
             <PorPaginaSelect valor={porPagina} />
           </label>
 
-          <button
-            type="submit"
-            className="rounded-brand-sm bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-700"
-          >
-            Filtrar
-          </button>
 
-          <button type="submit" formAction="/dashboard/despesas/relatorio"
-            className="rounded-brand-sm border border-brand-gray-300 bg-white px-4 py-2 text-sm font-semibold text-brand-gray-700 hover:border-brand-red/40 hover:text-brand-red"
-          >
-            Gerar relatório
-          </button>
-
-          {queryString && (
-            <Link
-              href="/dashboard/despesas"
-              className="px-2 py-2 text-sm font-medium text-brand-gray-500 hover:text-brand-red"
-            >
-              Limpar
-            </Link>
-          )}
+              <label className="grid min-w-0 gap-1 text-xs font-semibold">Etapa
+                <select name="etapa" className="oc-input" defaultValue={params.etapa ?? ""}>
+                  <option value="">Todas as etapas</option>
+                  {etapas?.filter(e=>!params.obra||!e.obra_id||e.obra_id===params.obra).map(e=><option key={e.id} value={e.id}>{e.nome}</option>)}
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-1 text-xs font-semibold">Fornecedor
+                <select name="fornecedor" className="oc-input" defaultValue={params.fornecedor ?? ""}>
+                  <option value="">Todos os fornecedores</option>
+                  {fornecedores?.map(f=><option key={f.id} value={f.id}>{f.nome}</option>)}
+                </select>
+              </label>
+              <button type="submit" className="oc-button oc-button-dark self-end">Filtrar</button>
+            </div>
+          </details>
         </form>
-
-        <p className="mt-3 text-xs font-medium text-brand-gray-500">
-          {despesas.length} lançamento(s) encontrados
-          {despesas.length > 0 &&
-            ` — mostrando ${inicioPagina + 1}–${Math.min(inicioPagina + porPagina, despesas.length)}`}
-          .
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-brand-gray-500">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-brand-sm border border-status-info/25 bg-white text-status-info">
-              <ActionIcon name="file" />
-            </span>
-            Conta / nota
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-brand-sm border border-status-success/25 bg-[#e9f8f0] text-status-success">
-              <ActionIcon name="payment" />
-            </span>
-            Comprovante de pagamento
-          </span>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 pt-4">
+          <strong>{despesas.length} {despesas.length===1?"lançamento":"lançamentos"}</strong>
+          <span><span className="mr-2 hidden text-gray-600 sm:inline">Total filtrado</span><strong className="text-xl">{formatBRL(totalFiltrado)}</strong></span>
         </div>
+        {despesasBrutas.length===1000 && <p className="text-sm text-amber-800">Limite de 1.000 registros atingido. Refine o período antes de conferir o total.</p>}
       </div>
 
       {comprovantesIndisponiveis && (
@@ -588,35 +537,17 @@ export default async function DespesasPage({
         </div>
       )}
 
-      {notasCompletas.size > 0 && (
-        <div className="rounded-card border border-brand-gray-300/60 bg-white px-4 py-3 text-xs text-brand-gray-600 shadow-card">
-          <strong className="text-brand-black">🧾 Como ler as notas com vários itens:</strong> cada produto da nota é
-          um lançamento, com o mesmo valor que está impresso nela (pra bater quando você conferir com a nota em mãos).
-          O resumo em destaque acima do primeiro item mostra o total da nota, um eventual{" "}
-          <span className="font-bold text-status-success">📉 desconto</span> e o comprovante — tudo isso já descontado
-          no total pago. Os itens abaixo só trazem a barra colorida e a posição (ex: 3/115) pra não repetir a mesma
-          informação em cada linha.
-        </div>
-      )}
-
-      {despesasPagina.length > 0 && <label className="flex items-center gap-2 text-sm font-semibold md:hidden">
+      {despesasPagina.length > 0 && <label className="oc-pagecheck flex items-center gap-2 text-sm font-semibold">
         <SelecionarTodosCheckbox ids={despesasPagina.map(d => d.id)} /> Selecionar esta página
       </label>}
-      <div className="md:overflow-hidden md:overflow-x-auto md:rounded-card md:border md:border-brand-gray-300/60 md:bg-white md:shadow-card">
-        <table className="block w-full text-left text-sm md:table md:min-w-[760px]">
-          <thead className="hidden bg-brand-gray-100 text-[11px] uppercase tracking-[0.12em] text-brand-gray-500 md:table-header-group">
-            <tr>
-              <th className="w-10 px-5 py-3">
-                <SelecionarTodosCheckbox ids={despesasPagina.map((d) => d.id)} />
-              </th>
-              <th className="px-5 py-3 font-extrabold">Data</th>
-              <th className="px-5 py-3 font-extrabold">Lançamento</th>
-              <th className="px-5 py-3 text-right font-extrabold">Valor</th>
-              <th className="px-5 py-3 font-extrabold">Comprovante</th>
-              <th className="px-5 py-3 text-right font-extrabold">Ações</th>
-            </tr>
-          </thead>
-          <tbody className="block md:table-row-group md:divide-y md:divide-brand-gray-300/40">
+      <div className="oc-panel overflow-hidden">
+        <table className="oc-ledger w-full text-left text-sm">
+          <thead><tr>
+            <th><SelecionarTodosCheckbox ids={despesasPagina.map(d=>d.id)}/></th>
+            <th>Data</th><th>Fornecedor / descrição</th><th>Categoria</th>
+            <th className="text-right">Valor</th><th>Documentos</th><th>Conciliação</th><th aria-label="Ações"/>
+          </tr></thead>
+          <tbody>
             {despesasPagina.map((d, indicePagina) => {
               const obraNome = (d.obras as unknown as { nome: string } | null)?.nome ?? "-";
               const categoriaNome =
@@ -651,13 +582,13 @@ export default async function DespesasPage({
                     style={{ background: `${grupoNota?.cor ?? "#296dd1"}0f` }}
                   >
                     <td
-                      colSpan={6}
+                      colSpan={8}
                       className="block border-b-2 px-4 py-3 md:table-cell md:px-5"
                       style={{ borderColor: grupoNota?.cor ?? "#296dd1" }}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
                         <p className="flex items-center gap-1.5 text-xs font-extrabold text-brand-black">
-                          <span style={{ color: grupoNota?.cor ?? "#296dd1" }}>🧾</span>
+                          <ReceiptText size={18}/>
                           Nota com {notaCompleta.membros.length} itens
                           {fornecedorNome !== "-" ? ` · ${fornecedorNome}` : ""}
                         </p>
@@ -676,7 +607,7 @@ export default async function DespesasPage({
                               className="inline-flex w-fit items-center gap-1 rounded-full bg-status-success/10 px-2 py-0.5 font-extrabold text-status-success"
                               title={`Os itens continuam com o preço de tabela. Este total já é o que foi de fato pago, descontando ${formatBRL(notaCompleta.valorDesconto)}.`}
                             >
-                              📉 -{formatBRL(notaCompleta.valorDesconto)}
+                              -{formatBRL(notaCompleta.valorDesconto)}
                             </span>
                           )}
                           {notaCompleta.valorDesconto != null && notaCompleta.valorDesconto < 0 && (
@@ -684,7 +615,7 @@ export default async function DespesasPage({
                               className="inline-flex w-fit items-center gap-1 rounded-full bg-status-warning/10 px-2 py-0.5 font-extrabold text-status-warning"
                               title={`Os itens continuam com o preço de tabela. Este total já inclui ${formatBRL(Math.abs(notaCompleta.valorDesconto))} de frete/acréscimo não itemizado.`}
                             >
-                              📈 +{formatBRL(Math.abs(notaCompleta.valorDesconto))}
+                              +{formatBRL(Math.abs(notaCompleta.valorDesconto))}
                             </span>
                           )}
                           <span className="font-extrabold text-brand-black">
@@ -695,193 +626,87 @@ export default async function DespesasPage({
                     </td>
                   </tr>
                 )}
-                <tr
-                  className="relative mb-3 flex flex-wrap items-start gap-y-2 rounded-card border border-brand-gray-300/60 bg-white p-4 shadow-card last:mb-0 md:mb-0 md:table-row md:flex-none md:gap-0 md:rounded-none md:border-0 md:bg-transparent md:p-0 md:shadow-none md:align-top md:hover:bg-brand-gray-100/60"
-                  style={grupoNota ? { borderLeft: `4px solid ${grupoNota.cor}` } : undefined}
-                >
-                  <td className="absolute right-4 top-4 z-10 md:static md:table-cell md:w-10 md:px-5 md:py-4">
-                    <DespesaCheckbox id={d.id} />
-                  </td>
-                  <td
-                    className="order-2 block w-1/2 whitespace-nowrap pr-2 text-xs font-bold text-brand-gray-500 md:table-cell md:w-auto md:px-5 md:py-4 md:text-sm md:font-semibold md:text-brand-black md:[box-shadow:inset_4px_0_0_0_var(--grupo-cor)]"
-                    style={grupoNota ? ({ "--grupo-cor": grupoNota.cor } as React.CSSProperties) : undefined}
-                  >
-                    {formatDataBR(d.data)}
-                  </td>
-                  <td className="order-1 block w-full pb-3 pr-10 md:table-cell md:w-auto md:px-5 md:py-4 md:pr-5">
-                    <OpenDespesaModalButton despesaId={d.id}>
-                      <div className="flex items-start gap-3">
-                        <IconeNome nomes={[materialNome, d.descricao, categoriaNome]} gerarPara={categoriaNome} />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <p className="font-semibold text-brand-black">{obraNome}</p>
-                            <span className="inline-flex w-fit rounded-full bg-brand-red/10 px-2 py-0.5 text-[10px] font-bold text-brand-red">
-                              {categoriaNome}
-                            </span>
-                            {etapaNome !== "-" && (
-                              <span className="text-[11px] text-brand-gray-500">{etapaNome}</span>
-                            )}
-                          </div>
-                          <p className="mt-1 break-words text-xs text-brand-gray-500 md:max-w-[340px] md:truncate">
-                            {d.descricao ?? "Sem descrição"}
-                          </p>
-                          {(materialNome !== "-" || fornecedorNome !== "-") && (
-                            <p className="mt-1 break-words text-[11px] text-brand-gray-400 md:max-w-[340px] md:truncate">
-                              {[materialNome, fornecedorNome].filter((v) => v !== "-").join(" · ")}
-                            </p>
-                          )}
-                          {d.quantidade != null && (
-                            <p className="mt-1 text-[11px] font-semibold text-brand-gray-600">
-                              {valorInputBR(d.quantidade)}
-                              {d.valor_unitario != null ? ` × ${formatBRL(d.valor_unitario)}` : ""}
-                            </p>
-                          )}
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex w-fit rounded-full bg-status-info/10 px-2 py-0.5 text-[10px] font-bold text-status-info">
-                              {contaBancariaInfo.contas_bancarias?.nome ?? "Sem conta"}
-                            </span>
-                            <span
-                              className={
-                                d.criado_por_telefone?.startsWith("tg_")
-                                  ? "inline-flex w-fit rounded-full bg-status-info/10 px-2 py-0.5 text-[10px] font-bold text-status-info"
-                                  : d.origem === "whatsapp"
-                                    ? "inline-flex w-fit rounded-full bg-[#e9f8f0] px-2 py-0.5 text-[10px] font-bold text-status-success"
-                                    : "inline-flex w-fit rounded-full bg-brand-gray-100 px-2 py-0.5 text-[10px] font-bold text-brand-gray-700"
-                              }
-                            >
-                              {rotuloOrigem(d.origem, d.criado_por_telefone)}
-                            </span>
-                            {grupoNota && (
-                              <span
-                                className="inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold"
-                                style={{ background: `${grupoNota.cor}1a`, color: grupoNota.cor }}
-                                title="Item desta nota"
-                              >
-                                🧾 {grupoNota.indice}/{notaCompleta?.membros.length ?? grupoNota.total}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </OpenDespesaModalButton>
-                  </td>
-                  <td className="order-2 block w-1/2 text-right md:table-cell md:w-auto md:px-5 md:py-4">
-                    <p className="font-display text-base font-bold text-brand-black md:text-lg">
-                      {formatBRL(d.valor)}
-                    </p>
-                  </td>
-                  <td className="order-3 block w-full pt-1 md:table-cell md:w-auto md:px-5 md:py-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {documentosCobranca[0]?.url ? (
-                        <DocumentoPopup
-                          href={documentosCobranca[0].url}
-                          titulo="Conta / nota"
-                          aria-label="Ver conta ou nota"
-                          title="Ver conta ou nota"
-                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-brand-sm border border-status-info/25 bg-white px-2.5 py-2 text-[11px] font-bold text-status-info hover:bg-status-info hover:text-white"
-                        >
-                          <ActionIcon name="file" />
-                          Nota
-                        </DocumentoPopup>
-                      ) : (
-                        <span
-                          aria-label="Sem conta ou nota"
-                          title="Sem conta ou nota"
-                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-brand-sm border border-brand-gray-300 bg-brand-gray-100 px-2.5 py-2 text-[11px] font-bold text-brand-gray-500"
-                        >
-                          <ActionIcon name="file" />
-                          Nota
-                        </span>
-                      )}
-                      {comprovantesPagamento[0]?.url ? (
-                        <DocumentoPopup
-                          href={comprovantesPagamento[0].url}
-                          titulo="Comprovante de pagamento"
-                          aria-label="Ver comprovante de pagamento"
-                          title={
-                            notaCompleta
-                              ? `Comprovante do pagamento da nota inteira: ${formatBRL(notaCompleta.total)} (${notaCompleta.membros.length} itens). É o mesmo comprovante em todos os itens.`
-                              : "Ver comprovante de pagamento"
+                <tr className="oc-entry" style={{borderLeft:grupoNota ? "4px solid "+grupoNota.cor : undefined}}>
+                  <td className="oc-check"><DespesaCheckbox id={d.id}/></td>
+                  <td className="oc-date">{formatDataBR(d.data)}</td>
+                  <td className="oc-name">
+                    <PainelLancamento inicial={detalhe===d.id} dados={{
+                      valor:formatBRL(d.valor), fornecedor:fornecedorNome==="-"?"Sem fornecedor":fornecedorNome,
+                      descricao:d.descricao ?? "Sem descrição", data:formatDataBR(d.data), obra:obraNome,
+                      conta:contaBancariaInfo.contas_bancarias?.nome ?? "Sem conta", categoria:categoriaNome, etapa:etapaNome, material:materialNome,
+                      autor:(d.criado_por_nome || d.criado_por_telefone || "Dashboard")+" · "+rotuloOrigem(d.origem,d.criado_por_telefone),
+                      situacao:situacoes?.get(d.id),
+                      arquivos:comprovantesDaDespesa.map(c=>({id:c.id,nome:c.nome_arquivo ?? "",pagamento:c.tipo_documento==="comprovante_pagamento",url:c.url})),
+                      historico:atividades.error ? null : atividades.data.filter(a=>a.entidade_id===d.id),
+                    }} formulario={
+                  <FormularioEdicao
+                    despesa={{
+                      id: d.id,
+                      obra_id: d.obra_id,
+                      categoria_id: d.categoria_id,
+                      etapa_id: d.etapa_id,
+                      material_id: d.material_id,
+                      fornecedor_id: d.fornecedor_id,
+                      conta_bancaria_id: contaBancariaInfo.conta_bancaria_id,
+                      valor: d.valor,
+                      quantidade: d.quantidade,
+                      valor_unitario: d.valor_unitario,
+                      data: d.data,
+                      descricao: d.descricao,
+                      origem: d.origem,
+                      criado_por_nome: d.criado_por_nome,
+                      criado_por_telefone: d.criado_por_telefone,
+                      created_at: d.created_at,
+                    }}
+                    nomes={{
+                      obra: obraNome,
+                      categoria: categoriaNome,
+                      etapa: etapaNome,
+                      material: materialNome,
+                      fornecedor: fornecedorNome,
+                      conta: contaBancariaInfo.contas_bancarias?.nome ?? "Sem conta",
+                    }}
+                    obras={obras ?? []}
+                    categorias={categorias ?? []}
+                    etapas={etapasDaDespesa}
+                    materiais={materiais ?? []}
+                    fornecedores={fornecedores ?? []}
+                    contas={contasBancarias ?? []}
+                    comprovantes={comprovantesDaDespesa}
+                    fornecedorDados={fornecedorDados}
+                  retorno={`/dashboard/despesas${queryString ? `?${queryString}` : ""}`}
+                    nota={
+                      grupoNota && notaCompleta
+                        ? {
+                            posicao: grupoNota.indice,
+                            totalItens: notaCompleta.membros.length,
+                            cor: grupoNota.cor,
+                            totalPago: notaCompleta.total,
+                            valorDesconto: notaCompleta.valorDesconto,
                           }
-                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-brand-sm border border-status-success/25 bg-[#e9f8f0] px-2.5 py-2 text-[11px] font-bold text-status-success hover:bg-status-success hover:text-white"
-                        >
-                          <ActionIcon name="payment" />
-                          {notaCompleta ? "Pago · nota toda" : "Pago"}
-                        </DocumentoPopup>
-                      ) : (
-                        <span
-                          aria-label="Comprovante de pagamento pendente"
-                          title="Comprovante de pagamento pendente"
-                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-brand-sm border border-status-warning/25 bg-status-warning/10 px-2.5 py-2 text-[11px] font-bold text-status-warning"
-                        >
-                          <ActionIcon name="payment" />
-                          Pendente
-                        </span>
-                      )}
+                        : null
+                    }
+                  />
+                    }>
+                      <strong className="block text-base">{fornecedorNome!=="-"?fornecedorNome:materialNome!=="-"?materialNome:categoriaNome}</strong>
+                      <span className="line-clamp-2 text-gray-600">{d.descricao || "Sem descrição"}</span>
+                      <span className="block text-xs text-gray-600">{[!params.obra && obraNome,contaBancariaInfo.contas_bancarias?.nome].filter(Boolean).join(" · ")}</span>
+                      {d.quantidade!=null && <span className="text-xs">{valorInputBR(d.quantidade)} {d.valor_unitario!=null && "× "+formatBRL(d.valor_unitario)}</span>}
+                      {grupoNota && <span className="ml-1 text-xs font-semibold" style={{color:grupoNota.cor}}>Item {grupoNota.indice}/{notaCompleta?.membros.length ?? grupoNota.total}</span>}
+                    </PainelLancamento>
+                  </td>
+                  <td className="oc-cat">{categoriaNome}<span className="block text-xs text-gray-600">{etapaNome!=="-" && etapaNome}</span></td>
+                  <td className="oc-amount">{formatBRL(d.valor)}</td>
+                  <td className="oc-docs">
+                    <div className="flex items-center">
+                      {([["Conta / nota",documentosCobranca[0],FileText,"text-blue-600"],["Comprovante de pagamento",comprovantesPagamento[0],CreditCard,"text-emerald-700"]] as const).map(([nome,doc,Icon,cor])=>
+                        doc?.url ? <DocumentoPopup key={nome} href={doc.url} titulo={nome} title={nome} aria-label={nome}
+                          className={"grid size-10 place-items-center rounded-lg hover:bg-gray-100 "+cor}><Icon size={21}/></DocumentoPopup>
+                        : <span key={nome} aria-label={nome+" indisponível"} title={nome+" indisponível"} className="grid size-10 place-items-center text-gray-300"><Icon size={21}/></span>)}
                     </div>
                   </td>
-                  <td className="order-4 block w-full border-t border-brand-gray-300/60 pt-3 text-right md:table-cell md:w-auto md:border-0 md:px-5 md:py-4">
-                    <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                      <CadastroModal
-                        titulo="Editar lançamento"
-                        descricao="Confira e corrija os dados, os documentos e a classificação."
-                        botao="Editar"
-                        icone={<ActionIcon name="edit" />}
-                        variante="icone"
-                        triggerId={`despesa-${d.id}`}
-                      >
-                        <FormularioEdicao
-                          despesa={{
-                            id: d.id,
-                            obra_id: d.obra_id,
-                            categoria_id: d.categoria_id,
-                            etapa_id: d.etapa_id,
-                            material_id: d.material_id,
-                            fornecedor_id: d.fornecedor_id,
-                            conta_bancaria_id: contaBancariaInfo.conta_bancaria_id,
-                            valor: d.valor,
-                            quantidade: d.quantidade,
-                            valor_unitario: d.valor_unitario,
-                            data: d.data,
-                            descricao: d.descricao,
-                            origem: d.origem,
-                            criado_por_nome: d.criado_por_nome,
-                            criado_por_telefone: d.criado_por_telefone,
-                            created_at: d.created_at,
-                          }}
-                          nomes={{
-                            obra: obraNome,
-                            categoria: categoriaNome,
-                            etapa: etapaNome,
-                            material: materialNome,
-                            fornecedor: fornecedorNome,
-                            conta: contaBancariaInfo.contas_bancarias?.nome ?? "Sem conta",
-                          }}
-                          obras={obras ?? []}
-                          categorias={categorias ?? []}
-                          etapas={etapasDaDespesa}
-                          materiais={materiais ?? []}
-                          fornecedores={fornecedores ?? []}
-                          contas={contasBancarias ?? []}
-                          comprovantes={comprovantesDaDespesa}
-                          fornecedorDados={fornecedorDados}
-                        retorno={`/dashboard/despesas${queryString ? `?${queryString}` : ""}`}
-                          nota={
-                            grupoNota && notaCompleta
-                              ? {
-                                  posicao: grupoNota.indice,
-                                  totalItens: notaCompleta.membros.length,
-                                  cor: grupoNota.cor,
-                                  totalPago: notaCompleta.total,
-                                  valorDesconto: notaCompleta.valorDesconto,
-                                }
-                              : null
-                          }
-                        />
-                      </CadastroModal>
-                      <DeleteButton despesaId={d.id} action={deleteDespesaAction} />
-                    </div>
-                  </td>
+                  <td className="oc-bank"><SituacaoBanco valor={situacoes?.get(d.id)}/></td>
+                  <td className="oc-delete"><DeleteButton despesaId={d.id} action={deleteDespesaAction}/></td>
                 </tr>
                 </Fragment>
               );
@@ -889,7 +714,7 @@ export default async function DespesasPage({
 
             {despesas.length === 0 && (
               <tr className="block md:table-row">
-                <td colSpan={11} className="block px-5 py-10 text-center text-sm text-brand-gray-500 md:table-cell">
+                <td colSpan={8} className="block px-5 py-10 text-center text-sm text-brand-gray-500 md:table-cell">
                   Nenhum lançamento encontrado para os filtros atuais.
                 </td>
               </tr>

@@ -4,7 +4,12 @@ import { listAtividades } from "@/lib/atividades";
 import { formatBRL } from "@/lib/conversation/format";
 import { formatDataHoraBrasil } from "@/lib/format-date";
 import { getCategoriaIcon, getEtapaIcon, getMaterialIcon } from "@/lib/dashboard/icons";
-import { ObraSelector } from "./obra-selector";
+import { ObraTopo } from "./obra-topo";
+import { Mes } from "./fluxo-mensal";
+import { ResumoMensal } from "./resumo-mensal";
+import { periodoFinanceiro } from "@/lib/dashboard/painel-financeiro";
+import { hojeNoBrasil } from "@/lib/conversation/queries";
+import { Suspense } from "react";
 import { BreakdownList } from "./breakdown-list";
 import { DashboardTabs } from "./dashboard-tabs";
 import { GastoPorCategoriaChart } from "./charts/gasto-por-categoria-chart";
@@ -14,7 +19,7 @@ import { TendenciaMensalChart } from "./charts/tendencia-mensal-chart";
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ obra?: string }>;
+  searchParams: Promise<{ obra?: string; mes?: string }>;
 }) {
   const params = await searchParams;
   const [data, atividadesRecentes] = await Promise.all([
@@ -41,59 +46,13 @@ export default async function DashboardPage({
 
   const { obraAtual } = data;
 
+  const periodo = periodoFinanceiro(params.mes, hojeNoBrasil());
   const resumo = (
     <div className="flex flex-col gap-6">
-      <ObraSelector obras={data.obras} obraAtualId={obraAtual.id} />
-
-      <section className="rounded-card border border-brand-gray-300/60 bg-[#111317] p-5 text-white shadow-card">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-brand-red">
-              Fluxo recomendado
-            </p>
-            <h2 className="mt-1 font-display text-xl font-bold">
-              Cadastre a base antes dos lançamentos
-            </h2>
-            <p className="mt-1 text-sm text-[#aab0b9]">
-              Obras, categorias, materiais e fornecedores alimentam o WhatsApp, os filtros e os relatórios.
-            </p>
-          </div>
-          <Link
-            href="/dashboard/despesas"
-            className="inline-flex h-10 items-center justify-center rounded-brand-sm bg-white px-4 text-sm font-extrabold text-brand-black hover:bg-brand-red hover:text-white"
-          >
-            Ver lançamentos
-          </Link>
-        </div>
-
-        <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-4">
-          <CadastroAtalho
-            etapa="01"
-            titulo="Obras"
-            texto="Crie a obra e informe orçamento."
-            href="/dashboard/obras"
-          />
-          <CadastroAtalho
-            etapa="02"
-            titulo="Categorias"
-            texto="Padronize os grupos de gasto."
-            href="/dashboard/categorias"
-          />
-          <CadastroAtalho
-            etapa="03"
-            titulo="Materiais"
-            texto="Cadastre canos, cabos e insumos."
-            href="/dashboard/materiais"
-          />
-          <CadastroAtalho
-            etapa="04"
-            titulo="Fornecedores"
-            texto="Registre lojas e prestadores."
-            href="/dashboard/fornecedores"
-          />
-        </div>
-      </section>
-
+      <Suspense key={obraAtual.id+periodo.chave} fallback={<p role="status">Carregando resumo mensal…</p>}>
+        <ResumoMensal obra={obraAtual.id} periodo={periodo}/>
+      </Suspense>
+      <h2 className="text-xl font-bold">Obra completa · todos os períodos</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card label="Orçamento Total" valor={formatBRL(obraAtual.orcamentoTotal)} />
         <Card label="Gasto Total" valor={formatBRL(obraAtual.gastoTotal)} destaque />
@@ -189,32 +148,15 @@ export default async function DashboardPage({
     </div>
   );
 
-  return <DashboardTabs resumo={resumo} detalhes={detalhes} atividades={atividades} />;
-}
-
-function CadastroAtalho({
-  etapa,
-  titulo,
-  texto,
-  href,
-}: {
-  etapa: string;
-  titulo: string;
-  texto: string;
-  href: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="rounded-2xl border border-white/[.08] bg-white/[.04] p-4 text-left hover:border-brand-red/50 hover:bg-white/[.07]"
-    >
-      <span className="text-[10px] font-black uppercase tracking-[0.16em] text-brand-red">
-        {etapa}
-      </span>
-      <p className="mt-2 text-sm font-extrabold text-white">{titulo}</p>
-      <p className="mt-1 text-xs leading-5 text-[#aab0b9]">{texto}</p>
-    </Link>
-  );
+  return <>
+    <ObraTopo obras={data.obras} atual={obraAtual.id} mes={periodo.chave}/>
+    <header className="oc-heading">
+      <h1>Visão geral</h1>
+      <Mes obra={obraAtual.id} mes={periodo.chave}/>
+      <Link className="oc-button oc-button-primary sm:ml-auto" href={"/dashboard/despesas?obra="+obraAtual.id+"&novo=1"}>+ Novo lançamento</Link>
+    </header>
+    <DashboardTabs resumo={resumo} detalhes={detalhes} atividades={atividades} />
+  </>;
 }
 
 function Card({
@@ -232,8 +174,8 @@ function Card({
       <p
         className={
           destaque
-            ? "mt-1 font-display text-2xl font-semibold tracking-tight text-brand-red"
-            : "mt-1 font-display text-2xl font-semibold tracking-tight text-brand-black"
+            ? "mt-1 text-xl break-all font-semibold tracking-tight text-brand-red"
+            : "mt-1 text-xl break-all font-semibold tracking-tight text-brand-black"
         }
       >
         {valor}

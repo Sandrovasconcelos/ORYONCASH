@@ -33,8 +33,8 @@ export function SelecaoActionBar({ valores }: { valores: Record<string, number> 
   }
   return (
     <>
-    {(ids.length > 0 || mensagem) && <><div aria-hidden="true" className="h-28 sm:h-16" />
-    <div className="fixed inset-x-2 bottom-2 z-30 mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-2 rounded-card border border-brand-gray-300/60 bg-brand-black px-3 py-3 text-white shadow-card md:bottom-5 md:w-fit md:px-5">
+    {(ids.length > 0 || mensagem) && <><div aria-hidden="true" className="h-48 sm:h-24" />
+    <div className="oc-selection fixed inset-x-2 bottom-2 z-30 mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-2 rounded-card border border-brand-gray-300/60 bg-brand-black px-3 py-3 text-white shadow-card md:bottom-5 md:w-fit md:px-5">
       {mensagem && <div role="status" className="flex w-full items-center justify-between gap-2 text-sm">{mensagem}
         <button aria-label="Fechar aviso" onClick={() => setMensagem("")} className="p-2">×</button>
       </div>}
@@ -46,7 +46,7 @@ export function SelecaoActionBar({ valores }: { valores: Record<string, number> 
         href={`/api/despesas/zip?ids=${idsParam}`}
         className="whitespace-nowrap rounded-brand-sm bg-brand-red px-3 py-1.5 text-xs font-bold hover:bg-brand-red-700"
       >
-        ⬇️ Baixar ZIP
+        Baixar ZIP
       </a>
       {ids.length > LIMITE_EXCLUSAO && <p role="alert" className="w-full text-center text-xs">Selecione no máximo 1.000 itens por exclusão.</p>}
       <button type="button" disabled={!Number.isFinite(valor) || ids.length > LIMITE_EXCLUSAO} onClick={() => {
@@ -59,7 +59,7 @@ export function SelecaoActionBar({ valores }: { valores: Record<string, number> 
         href={`/dashboard/despesas/relatorio?ids=${idsParam}`}
         className="whitespace-nowrap rounded-brand-sm border border-white/25 px-3 py-1.5 text-xs font-bold hover:border-white/50"
       >
-        📄 Gerar relatório
+        Gerar relatório
       </a>
       <button
         type="button"

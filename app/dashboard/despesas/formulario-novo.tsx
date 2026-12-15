@@ -11,6 +11,7 @@ const SECAO = "mb-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-
 
 export function FormularioNovo({
   hoje,
+  obraInicial,
   obras,
   categorias,
   etapas,
@@ -18,6 +19,7 @@ export function FormularioNovo({
   fornecedores,
 }: {
   hoje: string;
+  obraInicial?: string;
   obras: Opcao[];
   categorias: Opcao[];
   etapas: (Opcao & { obra_id: string | null })[];
@@ -72,7 +74,7 @@ export function FormularioNovo({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className={ROTULO}>
             Obra
-            <select name="obra_id" className={CAMPO} defaultValue="">
+            <select name="obra_id" className={CAMPO} defaultValue={obraInicial ?? ""}>
               <option value="">Sem obra (Administrativo)</option>
               {obras.map((o) => (
                 <option key={o.id} value={o.id}>{o.nome}</option>

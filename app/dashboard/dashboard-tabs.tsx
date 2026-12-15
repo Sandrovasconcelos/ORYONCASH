@@ -27,7 +27,7 @@ export function DashboardTabs({
       <div
         role="tablist"
         aria-label="Seções do dashboard"
-        className="grid grid-cols-1 gap-2 rounded-card border border-brand-gray-300/60 bg-white p-2 shadow-card sm:grid-cols-3"
+        className="flex gap-4 border-b border-gray-200"
       >
         {ABAS.map((item) => {
           const ativo = aba === item.id;
@@ -39,17 +39,9 @@ export function DashboardTabs({
               role="tab"
               aria-selected={ativo}
               onClick={() => setAba(item.id)}
-              className={
-                ativo
-                  ? "rounded-brand-sm bg-brand-black px-4 py-3 text-left text-white shadow-[0_12px_24px_rgba(17,19,23,.14)]"
-                  : "rounded-brand-sm px-4 py-3 text-left text-brand-gray-500 hover:bg-brand-gray-100 hover:text-brand-black"
-              }
-            >
-              <span className="block text-sm font-extrabold">{item.label}</span>
-              <span className={ativo ? "mt-0.5 block text-xs text-white/62" : "mt-0.5 block text-xs"}>
-                {item.descricao}
-              </span>
-            </button>
+              className={"border-b-2 px-1 py-2 text-sm font-semibold " + (ativo ? "border-brand-red text-black" : "border-transparent text-gray-600")}
+              title={item.descricao}
+            >{item.label}</button>
           );
         })}
       </div>

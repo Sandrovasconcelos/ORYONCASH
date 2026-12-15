@@ -1,3 +1,4 @@
+import { FecharAoSalvar } from "./fechar-ao-salvar";
 import { DocumentoPopup } from "./documento-popup";
 import Link from "next/link";
 import { formatBRL } from "@/lib/conversation/format";
@@ -367,6 +368,7 @@ export function FormularioEdicao(props: FormularioEdicaoProps) {
 
   return (
     <form action={updateDespesaAction} className="space-y-4 pb-16">
+      <FecharAoSalvar />
       <input type="hidden" name="id" value={d.id} />
       <input type="hidden" name="despesa_id" value={d.id} />
       <input type="hidden" name="retorno" value={props.retorno} />
@@ -388,7 +390,7 @@ export function FormularioEdicao(props: FormularioEdicaoProps) {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <Selo ok={temNota} textoOk="Nota anexada" textoPendente="Sem nota" />
-          <Selo ok={temPagamento} textoOk="Pago" textoPendente="Pagamento pendente" />
+          <Selo ok={temPagamento} textoOk="Comprovante anexado" textoPendente="Sem comprovante" />
           {nota && (
             <span
               className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold"
