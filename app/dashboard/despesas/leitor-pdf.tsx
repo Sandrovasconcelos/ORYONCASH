@@ -7,7 +7,7 @@ import { version } from "pdfjs-dist/package.json";
 const base = `/leitor-pdf/${version}/`;
 const modulo = base + "pdf.min.mjs";
 
-export function LeitorPdf({ blob, url, titulo }: { blob: Blob; url: string; titulo: string }) {
+export function LeitorPdf({ blob, titulo }: { blob: Blob; titulo: string }) {
   const [doc, definirDoc] = useState<PDFDocumentProxy>();
   const [pagina, mudarPagina] = useState(1);
   const [ampliado, ampliar] = useState(false);
@@ -73,10 +73,9 @@ export function LeitorPdf({ blob, url, titulo }: { blob: Blob; url: string; titu
         {doc.numPages > 1 && <button className="oc-button oc-button-soft" type="button" disabled={pagina === doc.numPages} onClick={() => mudarPagina(pagina + 1)}>Próxima</button>}
         <button className="oc-button oc-button-soft" type="button" aria-pressed={ampliado} onClick={() => ampliar(!ampliado)}>{ampliado ? "Ajustar à tela" : "Ampliar"}</button>
       </>}
-      <a className="oc-button oc-button-soft" href={url} download={titulo + ".pdf"}>Baixar PDF</a>
     </div>
     <div ref={area} className="min-h-0 flex-1 overflow-auto bg-brand-gray-100">
-      {erro ? <p role="alert" className="p-4">Não foi possível exibir este PDF. Use “Baixar PDF” para abrir o original.</p>
+      {erro ? <p role="alert" className="p-4">Não foi possível exibir este PDF. Use “Baixar” para abrir o original.</p>
         : doc ? <canvas key={pagina} ref={tela} role="img" aria-label={`${titulo}, página ${pagina}`} className="block" style={{ maxWidth: "none" }} />
         : <p role="status" className="p-4">Preparando PDF…</p>}
     </div>

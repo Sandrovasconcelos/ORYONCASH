@@ -364,7 +364,7 @@ function RelatorioDocument({
                             Acréscimo +{formatBRL(Math.abs(d.notaGrupo.valorDesconto))}
                           </Text>
                         )}
-                        <Text style={styles.notaResumoTotal}>{formatBRL(d.notaGrupo.totalPago)} pago</Text>
+                        <Text style={styles.notaResumoTotal}>{formatBRL(d.notaGrupo.totalPago)} líquido</Text>
                       </View>
                     </View>
                   )}
@@ -396,7 +396,10 @@ function RelatorioDocument({
                         ? `${d.quantidade}${d.valorUnitario != null ? ` × ${formatBRL(d.valorUnitario)}` : ""}`
                         : "-"}
                     </Text>
-                    <Text style={[styles.tdValor, { width: `${COLS.valor * 100}%` }]}>{formatBRL(d.valor)}</Text>
+                    <Text style={[styles.tdValor, { width: `${COLS.valor * 100}%` }]}>
+                      {formatBRL(d.valor)}
+                      {d.valorBruto != null && <Text style={{fontSize:7}}>{`\nBruto ${formatBRL(d.valorBruto)}`}</Text>}
+                    </Text>
                     <View style={{ width: `${COLS.documentos * 100}%`, paddingHorizontal: 5, flexDirection: "row", gap: 6 }}>
                       {d.notaUrl && (
                         <Link src={d.notaUrl} style={[styles.tdLink, styles.tdLinkNota]}>

@@ -1,4 +1,5 @@
 # Depois da atualização visual
 
-- Restabelecer o download de notas e comprovantes no visualizador, tanto no celular quanto no computador.
-- Conferir a nota de piso de 24/11: distinguir preço original dos itens, desconto documentado e valor efetivamente pago. Validar o reflexo nos totais, relatórios e conciliação, sem presumir que toda diferença é desconto nem alterar os preços originais.
+- [x] Unificar o download de notas e comprovantes no cabeçalho do visualizador, para imagens e PDFs.
+- [x] Considerar o ajuste documentado também em notas de um item, sem alterar os preços originais. O líquido da nota não comprova, por si só, a quitação.
+- [ ] Validar em aparelho físico o download e, após a publicação, revisar o vínculo bancário da nota de piso de 24/11.

@@ -79,7 +79,8 @@ export async function carregarGruposBanco(ids: string[], janela?: Janela) {
   }
   const mapa = indexarPagamentos([...cabecalhos.values()], itens);
   const legado = await carregarNotas([...new Set(ids)].filter(id => !mapa.has(id)));
-  for (const [id, g] of legado) mapa.set(id, { ...g, todosIds: g.membros, conjunto: false, descricao: `Nota com ${g.membros.length} itens` });
+  for (const [id, g] of legado) mapa.set(id, { ...g, todosIds: g.membros, conjunto: false,
+    descricao: g.membros.length === 1 ? "Nota com ajuste" : `Nota com ${g.membros.length} itens` });
   return mapa;
 }
 

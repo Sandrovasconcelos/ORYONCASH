@@ -1,5 +1,6 @@
 import { carregarGruposBanco } from "@/lib/conciliacao/pagamentos";
 import { todasPaginas } from "@/lib/despesas/todas-paginas";
+import { carregarNotas, valoresLiquidos } from "@/lib/despesas/notas";
 import { createClient } from "@/lib/supabase/server";
 import { consultarEmLotes } from "@/lib/supabase/emLotes";
 
@@ -73,6 +74,10 @@ export async function lerMes(obra:string, periodo:ReturnType<typeof periodoFinan
       .order("id").range(de,ate)),
   ]);
   if(!despesas || !parcelas) return null;
-  const estados = await consultarSituacoes(despesas);
-  return { despesas, estados, pontos:serieMensal(dias,despesas,parcelas) };
+  const [estados, notas] = await Promise.all([
+    consultarSituacoes(despesas), carregarNotas(despesas.map(d=>d.id), true),
+  ]);
+  const liquidos = valoresLiquidos(notas);
+  const saidas = despesas.map(d=>({...d, valor:liquidos.get(d.id) ?? d.valor}));
+  return { despesas:saidas, estados, pontos:serieMensal(dias,saidas,parcelas) };
 }

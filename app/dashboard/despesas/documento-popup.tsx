@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Download } from "lucide-react";
 import { tipoAnexo } from "@/lib/documentos/tipo-anexo";
 import { LeitorPdf } from "./leitor-pdf";
 
@@ -39,7 +40,12 @@ export function DocumentoPopup({ href, titulo, children, ...props }: {
       onKeyDown={e => { if (e.key === "Escape") e.stopPropagation(); }}
       className="fixed inset-0 m-auto h-[90dvh] max-h-[96dvh] w-[min(96vw,960px)] overflow-hidden whitespace-normal rounded-card bg-white p-0 shadow-card open:flex open:flex-col backdrop:bg-black/60">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b p-3">
-        <strong>{titulo}</strong>
+        <strong className="mr-auto">{titulo}</strong>
+        {arquivo && <a className="oc-button oc-button-primary" href={arquivo.url}
+          download={titulo.replace(/[^\p{L}\d]+/gu, "-") + "." + arquivo.blob.type.split("/")[1]}
+          aria-label={`Baixar ${titulo}`}>
+          <Download size={17} aria-hidden="true" /> Baixar
+        </a>}
         {arquivo?.imagem && <button type="button" className="oc-button oc-button-soft" aria-pressed={ampliado} onClick={() => ampliar(!ampliado)}>{ampliado ? "Ajustar à tela" : "Ampliar"}</button>}
         <button type="button" className="oc-button oc-button-soft" onClick={() => dialog.current?.close()}>Fechar</button>
       </header>
@@ -48,7 +54,7 @@ export function DocumentoPopup({ href, titulo, children, ...props }: {
             {/* eslint-disable-next-line @next/next/no-img-element -- URL local temporária do anexo */}
             <img src={arquivo.url} alt={titulo} className={ampliado ? "mx-auto block h-auto w-full" : "block h-full w-full object-contain"} />
           </div>
-        : <LeitorPdf blob={arquivo.blob} url={arquivo.url} titulo={titulo} />
+        : <LeitorPdf blob={arquivo.blob} titulo={titulo} />
         : <p role="status" className="p-6">{erro ? "Não foi possível abrir o arquivo. Atualize a lista e tente novamente." : "Carregando documento…"}</p>}
     </dialog>}
   </>;

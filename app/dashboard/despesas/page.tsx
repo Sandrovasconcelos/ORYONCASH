@@ -19,7 +19,7 @@ import { PorPaginaSelect } from "./por-pagina-select";
 import { SelecaoLancamentosProvider } from "./selecao-context";
 import { DespesaCheckbox, SelecionarTodosCheckbox } from "./despesa-checkbox";
 import { SelecaoActionBar } from "./selecao-action-bar";
-import { carregarNotas } from "@/lib/despesas/notas";
+import { carregarNotas, valoresLiquidos } from "@/lib/despesas/notas";
 import { consultarEmLotes } from "@/lib/supabase/emLotes";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +50,7 @@ function numerosPaginacao(atual: number, total: number): (number | "...")[] {
 }
 
 type ComprovanteQueryRow = {
+  valor_desconto?: number | null;
   id: string;
   despesa_id: string | null;
   tipo_documento: string;
@@ -246,7 +247,7 @@ export default async function DespesasPage({
   // gigante (lento e, passando do limite, falha) - e isso rodava a cada
   // abertura/salvamento da pagina.
   const COLUNAS_COMPROVANTE_COMPLETAS =
-    "id, despesa_id, tipo_documento, storage_bucket, storage_path, mime_type, nome_arquivo, conta_origem_banco, conta_origem_titular, conta_origem_documento, conta_origem_agencia, conta_origem_numero, metodo_pagamento, numero_documento";
+    "id, despesa_id, tipo_documento, storage_bucket, storage_path, mime_type, nome_arquivo, conta_origem_banco, conta_origem_titular, conta_origem_documento, conta_origem_agencia, conta_origem_numero, metodo_pagamento, numero_documento, valor_desconto";
   const COLUNAS_COMPROVANTE_BASICAS =
     "id, despesa_id, tipo_documento, storage_bucket, storage_path, mime_type, nome_arquivo";
   const buscarComprovantes = (colunas: string) =>
@@ -341,7 +342,6 @@ export default async function DespesasPage({
         );
       })
     : despesasBrutas;
-  const totalFiltrado = despesas.reduce((soma, d) => soma + d.valor, 0);
 
   // Varios itens de uma mesma nota/comprovante viram varias despesas
   // (uma por item). Elas compartilham o mesmo arquivo (storage_path) em
@@ -386,7 +386,11 @@ export default async function DespesasPage({
   const inicioPagina = (paginaAtual - 1) * porPagina;
   const despesasPagina = despesas.slice(inicioPagina, inicioPagina + porPagina);
   // Nota completa (todos os itens e o total), mesmo quando o filtro/pagina mostra so parte dela.
-  const promessaNotas = carregarNotas(despesasPagina.map((d) => d.id));
+  const idsNotas = new Set(despesasPagina.map(d => d.id));
+  for (const c of comprovantes ?? []) {
+    if (c.valor_desconto && c.despesa_id) idsNotas.add(c.despesa_id);
+  }
+  const promessaNotas = carregarNotas([...idsNotas]);
 
   // So gera signed URL pros comprovantes que vao realmente aparecer na tela
   // (a pagina atual), em paralelo - antes disso rodava sequencialmente pra
@@ -412,6 +416,8 @@ export default async function DespesasPage({
     ),
   ]);
 
+  const liquidos = valoresLiquidos(notasCompletas);
+  const totalFiltrado = despesas.reduce((s, d) => s + Math.round((liquidos.get(d.id) ?? d.valor) * 100), 0) / 100;
   const hrefComOverrides = (overrides: Record<string, string | undefined>) => {
     const sp = new URLSearchParams();
     for (const [chave, valor] of Object.entries(params)) {
@@ -573,10 +579,13 @@ export default async function DespesasPage({
               );
               const grupoNota = grupoNotaPorDespesa.get(d.id);
               const notaCompleta = notasCompletas.get(d.id);
+              const liquido = liquidos.get(d.id) ?? d.valor;
+              const ajuste = liquido === d.valor ? undefined :
+                `${d.valor > liquido ? "Desconto" : "Acréscimo"} ${formatBRL(Math.abs(d.valor - liquido))}`;
 
               return (
                 <Fragment key={d.id}>
-                {notaCompleta && !despesasPagina.slice(0, indicePagina).some(outro => notasCompletas.get(outro.id)?.chave === notaCompleta.chave) && (
+                {notaCompleta && notaCompleta.membros.length > 1 && !despesasPagina.slice(0, indicePagina).some(outro => notasCompletas.get(outro.id)?.chave === notaCompleta.chave) && (
                   <tr
                     className="block md:table-row"
                     style={{ background: `${grupoNota?.cor ?? "#296dd1"}0f` }}
@@ -619,7 +628,7 @@ export default async function DespesasPage({
                             </span>
                           )}
                           <span className="font-extrabold text-brand-black">
-                            {formatBRL(notaCompleta.total)} pago
+                            {formatBRL(notaCompleta.total)} líquido
                           </span>
                         </div>
                       </div>
@@ -631,7 +640,8 @@ export default async function DespesasPage({
                   <td className="oc-date">{formatDataBR(d.data)}</td>
                   <td className="oc-name">
                     <PainelLancamento inicial={detalhe===d.id} dados={{
-                      valor:formatBRL(d.valor), fornecedor:fornecedorNome==="-"?"Sem fornecedor":fornecedorNome,
+                      valor:formatBRL(liquido), fornecedor:fornecedorNome==="-"?"Sem fornecedor":fornecedorNome,
+                      ajuste: ajuste && `Bruto ${formatBRL(d.valor)} · ${ajuste}`,
                       descricao:d.descricao ?? "Sem descrição", data:formatDataBR(d.data), obra:obraNome,
                       conta:contaBancariaInfo.contas_bancarias?.nome ?? "Sem conta", categoria:categoriaNome, etapa:etapaNome, material:materialNome,
                       autor:(d.criado_por_nome || d.criado_por_telefone || "Dashboard")+" · "+rotuloOrigem(d.origem,d.criado_por_telefone),
@@ -676,11 +686,11 @@ export default async function DespesasPage({
                     fornecedorDados={fornecedorDados}
                   retorno={`/dashboard/despesas${queryString ? `?${queryString}` : ""}`}
                     nota={
-                      grupoNota && notaCompleta
+                      notaCompleta && (grupoNota || notaCompleta.valorDesconto)
                         ? {
-                            posicao: grupoNota.indice,
+                            posicao: grupoNota?.indice ?? notaCompleta.membros.indexOf(d.id) + 1,
                             totalItens: notaCompleta.membros.length,
-                            cor: grupoNota.cor,
+                            cor: grupoNota?.cor ?? "#2563eb",
                             totalPago: notaCompleta.total,
                             valorDesconto: notaCompleta.valorDesconto,
                           }
@@ -696,7 +706,12 @@ export default async function DespesasPage({
                     </PainelLancamento>
                   </td>
                   <td className="oc-cat">{categoriaNome}<span className="block text-xs text-gray-600">{etapaNome!=="-" && etapaNome}</span></td>
-                  <td className="oc-amount">{formatBRL(d.valor)}</td>
+                  <td className="oc-amount">
+                    {formatBRL(liquido)}
+                    {ajuste && <small className="block text-xs font-normal text-gray-600">
+                      Bruto {formatBRL(d.valor)}<br/>{ajuste}
+                    </small>}
+                  </td>
                   <td className="oc-docs">
                     <div className="flex items-center">
                       {([["Conta / nota",documentosCobranca[0],FileText,"text-blue-600"],["Comprovante de pagamento",comprovantesPagamento[0],CreditCard,"text-emerald-700"]] as const).map(([nome,doc,Icon,cor])=>
@@ -772,7 +787,7 @@ export default async function DespesasPage({
         </div>
       )}
       <SelecaoActionBar valores={Object.assign(Object.fromEntries(despesasPagina.map(d => [d.id, d.valor])),
-        ...[...new Set(notasCompletas.values())].map(nota => nota.valoresPorId))} />
+        ...[...new Set(notasCompletas.values())].map(nota => nota.valoresPorId), Object.fromEntries(liquidos))} />
     </div>
     </SelecaoLancamentosProvider>
   );

@@ -5,7 +5,7 @@ import { Fragment } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatBRL } from "@/lib/conversation/format";
 import { formatDataBrasil, formatDataHoraBrasil } from "@/lib/format-date";
-import { carregarNotas } from "@/lib/despesas/notas";
+import { carregarNotas, valoresLiquidos } from "@/lib/despesas/notas";
 import { ActionIcon, type ActionIconName } from "../../action-icon";
 import { PrintButton } from "./print-button";
 import { enviarRelatorioPdfWhatsAppAction } from "../../actions";
@@ -180,7 +180,6 @@ export default async function RelatorioDespesasPage({
     ]);
 
   const despesas = data ?? [];
-  const totalGasto = despesas.reduce((soma, d) => soma + d.valor, 0);
 
   const idsDespesas = despesas.map((d) => d.id);
   const { data: comprovantesData } = await consultarEmLotes(idsDespesas, (lote) =>
@@ -238,6 +237,8 @@ export default async function RelatorioDespesasPage({
     }
   }
   const notasCompletas = await carregarNotas(idsDespesas);
+  const liquidos = valoresLiquidos(notasCompletas);
+  const totalGasto = despesas.reduce((s, d) => s + Math.round((liquidos.get(d.id) ?? d.valor) * 100), 0) / 100;
 
   const quantidade = despesas.length;
   const ticketMedio = quantidade > 0 ? totalGasto / quantidade : 0;
@@ -249,10 +250,10 @@ export default async function RelatorioDespesasPage({
       : "-";
 
   const porCategoria = agregarPorNome(
-    despesas.map((d) => ({ nome: nomeDe(d.categorias), valor: d.valor }))
+    despesas.map((d) => ({ nome: nomeDe(d.categorias), valor: liquidos.get(d.id) ?? d.valor }))
   ).slice(0, 8);
   const porEtapa = agregarPorNome(
-    despesas.map((d) => ({ nome: nomeDe(d.etapas), valor: d.valor }))
+    despesas.map((d) => ({ nome: nomeDe(d.etapas), valor: liquidos.get(d.id) ?? d.valor }))
   ).slice(0, 8);
 
   const maiorCategoria = Math.max(0, ...porCategoria.map((c) => c.total));
@@ -555,7 +556,7 @@ export default async function RelatorioDespesasPage({
                                   </span>
                                 )}
                                 <span className="font-extrabold text-brand-black">
-                                  {formatBRL(notaCompleta.total)} pago
+                                  {formatBRL(notaCompleta.total)} líquido
                                 </span>
                               </div>
                             </div>
@@ -608,7 +609,10 @@ export default async function RelatorioDespesasPage({
                             "-"
                           )}
                         </td>
-                        <td data-th="Valor" className="text-right font-semibold">{formatBRL(d.valor)}</td>
+                        <td data-th="Valor" className="text-right font-semibold">
+                          {formatBRL(liquidos.get(d.id) ?? d.valor)}
+                          {liquidos.has(d.id) && <small className="block">Bruto: {formatBRL(d.valor)}</small>}
+                        </td>
                         <td data-th="Documentos">
                           <div className="flex flex-col gap-1 whitespace-nowrap text-xs font-semibold">
                             {documentos?.nota && (

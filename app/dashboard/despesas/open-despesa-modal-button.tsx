@@ -12,6 +12,7 @@ type Dados = {
   valor:string; fornecedor:string; descricao:string; data:string; obra:string;
   conta:string; categoria:string; etapa:string; material:string; autor:string;
   situacao?:Situacao;
+  ajuste?:string;
   arquivos:{id:string; nome:string; pagamento:boolean; url:string|null}[];
   historico:{created_at:string; resumo:string}[] | null;
 };
@@ -65,6 +66,7 @@ export function PainelLancamento({dados, children, formulario, inicial=false}:{
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <strong className="text-3xl tracking-tight">{dados.valor}</strong><SituacaoBanco valor={dados.situacao}/>
             </div>
+            {dados.ajuste && <p className="mb-2 text-sm text-gray-600">{dados.ajuste}</p>}
             <p className="break-words text-xl font-bold">{dados.fornecedor}</p>
             <p className="break-words text-base text-gray-600">{dados.descricao}</p>
             <div className="my-4 flex flex-wrap gap-3 border-b border-gray-200 sm:gap-6">

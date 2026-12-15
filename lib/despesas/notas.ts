@@ -42,10 +42,10 @@ type LinhaComprovante = {
 };
 
 /**
- * Pra cada despesa que pertence a uma nota com 2+ itens, devolve o grupo
+ * Pra cada despesa de uma nota com 2+ itens ou ajuste documentado, devolve o grupo
  * (chave = arquivo compartilhado). Despesas sem grupo nao aparecem no mapa.
  */
-export async function carregarNotas(despesaIds: string[]): Promise<Map<string, GrupoNota>> {
+export async function carregarNotas(despesaIds: string[], apenasAjustes = false): Promise<Map<string, GrupoNota>> {
   const resultado = new Map<string, GrupoNota>();
   if (despesaIds.length === 0) return resultado;
   const supabase = createAdminClient();
@@ -71,7 +71,7 @@ export async function carregarNotas(despesaIds: string[]): Promise<Map<string, G
       if (!escolhida) continue;
       const chave = `${escolhida.storage_bucket}/${escolhida.storage_path}`;
       doMeuArquivo.set(id, chave);
-      if (escolhida.valor_desconto != null && escolhida.valor_itens_original != null) {
+      if (escolhida.tipo_documento === "documento_cobranca" && escolhida.valor_desconto != null && escolhida.valor_itens_original != null) {
         descontoPorChave.set(chave, {
           valorDesconto: escolhida.valor_desconto,
           valorItensOriginal: escolhida.valor_itens_original,
@@ -82,7 +82,8 @@ export async function carregarNotas(despesaIds: string[]): Promise<Map<string, G
   if (doMeuArquivo.size === 0) return resultado;
 
   // 2) todos os itens que dividem esses arquivos (mesmo fora da lista original).
-  const caminhos = [...new Set([...doMeuArquivo.values()].map((c) => c.slice(c.indexOf("/") + 1)))];
+  const chaves = apenasAjustes ? descontoPorChave.keys() : doMeuArquivo.values();
+  const caminhos = [...new Set([...chaves].map((c) => c.slice(c.indexOf("/") + 1)))];
   const membrosPorChave = new Map<string, Set<string>>();
   for (const lote of emLotes(caminhos)) {
     const data = await todasPaginas((de, ate) => supabase
@@ -111,10 +112,16 @@ export async function carregarNotas(despesaIds: string[]): Promise<Map<string, G
   const grupos = new Map<string, GrupoNota>();
   for (const [chave, conjunto] of membrosPorChave) {
     const membros = [...conjunto].filter((id) => despesas.has(id)).sort();
-    if (membros.length < 2) continue;
+    if (!membros.length) continue;
     const somaMembros = Math.round(membros.reduce((s, id) => s + despesas.get(id)!.valor, 0) * 100) / 100;
     const data = membros.map((id) => despesas.get(id)!.data).sort()[0];
-    const desconto = descontoPorChave.get(chave) ?? null;
+    const ajuste = descontoPorChave.get(chave);
+    // Não descontar de novo um valor já editado ou aplicar o ajuste inteiro
+    // aos itens que sobraram depois de uma exclusão parcial.
+    const desconto = ajuste && ajuste.valorDesconto !== 0 &&
+      Math.round(ajuste.valorItensOriginal * 100) === Math.round(somaMembros * 100) &&
+      ajuste.valorDesconto < somaMembros ? ajuste : null;
+    if (!desconto && (membros.length === 1 || apenasAjustes)) continue;
     // Itens ficam a preco de tabela; o total do grupo (usado pra conciliar com
     // o banco) ja desconta o ajuste identificado na nota, se houver.
     const total = desconto ? Math.round((somaMembros - desconto.valorDesconto) * 100) / 100 : somaMembros;
@@ -134,4 +141,25 @@ export async function carregarNotas(despesaIds: string[]): Promise<Map<string, G
     if (grupo && grupo.membros.includes(id)) resultado.set(id, grupo);
   }
   return resultado;
+}
+
+/** Valores de leitura, nunca de edição. O rateio é calculado sobre a nota
+ * completa em ordem estável, antes de filtros e paginação. Arredondar o
+ * acumulado evita perder ou duplicar centavos entre categorias. */
+export function valoresLiquidos(notas: ReadonlyMap<string, GrupoNota>) {
+  const valores = new Map<string, number>();
+  for (const nota of new Set(notas.values())) {
+    if (!nota.valorDesconto || !nota.valorItensOriginal) continue;
+    const bruto = Math.round(nota.valorItensOriginal * 100);
+    const total = Math.round(nota.total * 100);
+    let acumulado = 0;
+    let anterior = 0;
+    for (const id of nota.membros) {
+      acumulado += Math.round(nota.valoresPorId[id] * 100);
+      const parcial = Math.round(acumulado * total / bruto);
+      valores.set(id, (parcial - anterior) / 100);
+      anterior = parcial;
+    }
+  }
+  return valores;
 }

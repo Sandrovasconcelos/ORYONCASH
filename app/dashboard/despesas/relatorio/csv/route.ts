@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { rotuloOrigem } from "@/lib/origem";
 import { consultarEmLotes } from "@/lib/supabase/emLotes";
+import { carregarNotas, valoresLiquidos } from "@/lib/despesas/notas";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +58,7 @@ export async function GET(request: NextRequest) {
 
   const despesas = data ?? [];
   const idsDespesas = despesas.map((d) => d.id);
+  const liquidos = valoresLiquidos(await carregarNotas(idsDespesas, true));
   const { data: comprovantesData } = await consultarEmLotes(idsDespesas, (lote) =>
     supabase.from("despesa_comprovantes").select("despesa_id, tipo_documento, storage_bucket, storage_path").in("despesa_id", lote)
   );
@@ -93,6 +95,8 @@ export async function GET(request: NextRequest) {
     "Registrado em",
     "Link da nota",
     "Link do comprovante",
+    "Valor bruto",
+    "Desconto (- se acrescimo)",
   ];
 
   const rows = despesas.map((d) => {
@@ -107,11 +111,13 @@ export async function GET(request: NextRequest) {
       (d.fornecedores as unknown as { nome: string } | null)?.nome,
       d.quantidade ?? "",
       d.valor_unitario ?? "",
-      d.valor,
+      liquidos.get(d.id) ?? d.valor,
       rotuloOrigem(d.origem, d.criado_por_telefone),
       d.created_at,
       documentos?.nota ?? "",
       documentos?.comprovante ?? "",
+      d.valor,
+      Math.round((d.valor - (liquidos.get(d.id) ?? d.valor)) * 100) / 100,
     ];
   });
 

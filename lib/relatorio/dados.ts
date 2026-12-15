@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDataBrasil } from "@/lib/format-date";
-import { carregarNotas } from "@/lib/despesas/notas";
+import { carregarNotas, valoresLiquidos } from "@/lib/despesas/notas";
 import { consultarEmLotes } from "@/lib/supabase/emLotes";
 
 const PALETA_GRUPOS_NOTA = ["#296dd1", "#7c3aed", "#bd7600", "#0f766e", "#c2185b", "#4d7c0f"];
@@ -20,6 +20,7 @@ export type FiltrosRelatorio = {
 export type DespesaRelatorio = {
   id: string;
   valor: number;
+  valorBruto?: number;
   quantidade: number | null;
   valorUnitario: number | null;
   descricao: string | null;
@@ -196,13 +197,15 @@ export async function buscarDadosRelatorio(filtros: FiltrosRelatorio): Promise<D
     }
   }
   const notasCompletas = await carregarNotas(idsDespesas);
+  const liquidos = valoresLiquidos(notasCompletas);
 
   const despesas: DespesaRelatorio[] = despesasBrutas.map((d) => {
     const grupo = grupoNotaPorDespesa.get(d.id);
     const notaCompleta = notasCompletas.get(d.id);
     return {
       id: d.id,
-      valor: d.valor,
+      valor: liquidos.get(d.id) ?? d.valor,
+      valorBruto: liquidos.has(d.id) ? d.valor : undefined,
       quantidade: d.quantidade,
       valorUnitario: d.valor_unitario,
       descricao: d.descricao,

@@ -1,6 +1,5 @@
 import { FecharAoSalvar } from "./fechar-ao-salvar";
 import { DocumentoPopup } from "./documento-popup";
-import Link from "next/link";
 import { formatBRL } from "@/lib/conversation/format";
 import { rotuloOrigem } from "@/lib/origem";
 import { formatDataHoraBrasil } from "@/lib/format-date";
@@ -138,7 +137,7 @@ export function FormularioEdicao(props: FormularioEdicaoProps) {
         <p className={`mb-2 ${SECAO}`}>Valores e data</p>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <label className={ROTULO}>
-            Valor (R$)
+            {nota?.valorDesconto ? "Valor bruto (R$)" : "Valor (R$)"}
             <input
               name="valor"
               inputMode="decimal"
