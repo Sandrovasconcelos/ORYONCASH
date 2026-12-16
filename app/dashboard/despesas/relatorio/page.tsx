@@ -5,12 +5,12 @@ import { Fragment } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatBRL } from "@/lib/conversation/format";
 import { formatDataBrasil, formatDataHoraBrasil } from "@/lib/format-date";
-import { carregarNotas, valoresLiquidos } from "@/lib/despesas/notas";
+import { valoresLiquidos } from "@/lib/despesas/notas";
 import { ActionIcon, type ActionIconName } from "../../action-icon";
 import { PrintButton } from "./print-button";
 import { enviarRelatorioPdfWhatsAppAction } from "../../actions";
 import { SubmitButton } from "../../submit-button";
-import { consultarEmLotes } from "@/lib/supabase/emLotes";
+import { documentosRelatorio } from "@/lib/relatorio/documentos";
 import { IconeNome } from "../../icone-svg";
 
 const PALETA_GRUPOS_NOTA = ["#296dd1", "#7c3aed", "#bd7600", "#0f766e", "#c2185b", "#4d7c0f"];
@@ -182,32 +182,8 @@ export default async function RelatorioDespesasPage({
   const despesas = data ?? [];
 
   const idsDespesas = despesas.map((d) => d.id);
-  const { data: comprovantesData } = await consultarEmLotes(idsDespesas, (lote) =>
-    supabase.from("despesa_comprovantes").select("id, despesa_id, tipo_documento, storage_bucket, storage_path").in("despesa_id", lote)
-  );
-  // 7 dias em vez de 1 hora - esse relatorio costuma ser salvo em PDF ou
-  // impresso pra consulta futura, entao o link precisa sobreviver mais
-  // tempo que a sessao de quem gerou.
-  const VALIDADE_LINK_DOCUMENTO = 60 * 60 * 24 * 7;
-  const comprovantesComUrl = await Promise.all(
-    (comprovantesData ?? []).map(async (c) => {
-      const { data: signed } = await supabase.storage
-        .from(c.storage_bucket)
-        .createSignedUrl(c.storage_path, VALIDADE_LINK_DOCUMENTO);
-      return { ...c, url: signed?.signedUrl ?? null };
-    })
-  );
-  const documentosPorDespesa = new Map<
-    string,
-    { nota: string | null; comprovante: string | null }
-  >();
-  for (const c of comprovantesComUrl) {
-    if (!c.despesa_id) continue;
-    const atual = documentosPorDespesa.get(c.despesa_id) ?? { nota: null, comprovante: null };
-    if (c.tipo_documento === "comprovante_pagamento") atual.comprovante = c.url;
-    else atual.nota = c.url;
-    documentosPorDespesa.set(c.despesa_id, atual);
-  }
+  const [documentosPorDespesa, notasCompletas] = await documentosRelatorio(supabase, idsDespesas);
+
   // Varios itens de uma mesma nota viram varias despesas (uma por item), que
   // compartilham o mesmo arquivo em despesa_comprovantes - agrupa visualmente
   // igual na tela de Lançamentos, pra quem está conferindo o PDF conseguir
@@ -216,12 +192,9 @@ export default async function RelatorioDespesasPage({
   {
     const idsPorChave = new Map<string, string[]>();
     for (const d of despesas) {
-      const comprovantesDaDespesa = (comprovantesData ?? []).filter((c) => c.despesa_id === d.id);
-      const arquivoCompartilhado =
-        comprovantesDaDespesa.find((c) => c.tipo_documento === "documento_cobranca") ??
-        comprovantesDaDespesa.find((c) => c.tipo_documento === "comprovante_pagamento");
-      if (!arquivoCompartilhado) continue;
-      const chave = `${arquivoCompartilhado.storage_bucket}/${arquivoCompartilhado.storage_path}`;
+      const documentos = documentosPorDespesa.get(d.id);
+      const chave = documentos?.chaveNota ?? documentos?.chavePagamento;
+      if (!chave) continue;
       const lista = idsPorChave.get(chave) ?? [];
       lista.push(d.id);
       idsPorChave.set(chave, lista);
@@ -236,7 +209,6 @@ export default async function RelatorioDespesasPage({
       corIndex += 1;
     }
   }
-  const notasCompletas = await carregarNotas(idsDespesas);
   const liquidos = valoresLiquidos(notasCompletas);
   const totalGasto = despesas.reduce((s, d) => s + Math.round((liquidos.get(d.id) ?? d.valor) * 100), 0) / 100;
 

@@ -1,3 +1,4 @@
+import { assinarArquivos } from "@/lib/despesas/links";
 import { DocumentoPopup } from "./documento-popup";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -406,14 +407,7 @@ export default async function DespesasPage({
     consultarEmLotes<string,{entidade_id:string|null;created_at:string;resumo:string}>(despesasPagina.map(d=>d.id), ids=>
       supabase.from("atividades").select("entidade_id,created_at,resumo")
         .eq("entidade","despesa").in("entidade_id",ids).order("created_at",{ascending:false})),
-    Promise.all(
-      comprovantesDaPaginaAtual.map(async (comprovante) => {
-        const { data: signed } = await supabase.storage
-          .from(comprovante.storage_bucket)
-          .createSignedUrl(comprovante.storage_path, 60 * 60);
-        comprovante.url = signed?.signedUrl ?? null;
-      })
-    ),
+    assinarArquivos(supabase.storage, comprovantesDaPaginaAtual, 60 * 60),
   ]);
 
   const liquidos = valoresLiquidos(notasCompletas);

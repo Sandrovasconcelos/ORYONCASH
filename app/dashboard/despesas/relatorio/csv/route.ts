@@ -2,8 +2,8 @@ import {exigirEquipe} from '@/lib/portal/equipe';
 import { NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { rotuloOrigem } from "@/lib/origem";
-import { consultarEmLotes } from "@/lib/supabase/emLotes";
-import { carregarNotas, valoresLiquidos } from "@/lib/despesas/notas";
+import { documentosRelatorio } from "@/lib/relatorio/documentos";
+import { valoresLiquidos } from "@/lib/despesas/notas";
 
 export const dynamic = "force-dynamic";
 
@@ -58,27 +58,8 @@ export async function GET(request: NextRequest) {
 
   const despesas = data ?? [];
   const idsDespesas = despesas.map((d) => d.id);
-  const liquidos = valoresLiquidos(await carregarNotas(idsDespesas, true));
-  const { data: comprovantesData } = await consultarEmLotes(idsDespesas, (lote) =>
-    supabase.from("despesa_comprovantes").select("despesa_id, tipo_documento, storage_bucket, storage_path").in("despesa_id", lote)
-  );
-
-  // Mesma validade de 7 dias do relatorio em PDF - CSV tambem costuma ser
-  // salvo/reaberto depois, entao o link nao pode expirar em 1h.
-  const VALIDADE_LINK_DOCUMENTO = 60 * 60 * 24 * 7;
-  const documentosPorDespesa = new Map<string, { nota: string | null; comprovante: string | null }>();
-  await Promise.all(
-    (comprovantesData ?? []).map(async (c) => {
-      if (!c.despesa_id) return;
-      const { data: signed } = await supabase.storage
-        .from(c.storage_bucket)
-        .createSignedUrl(c.storage_path, VALIDADE_LINK_DOCUMENTO);
-      const atual = documentosPorDespesa.get(c.despesa_id) ?? { nota: null, comprovante: null };
-      if (c.tipo_documento === "comprovante_pagamento") atual.comprovante = signed?.signedUrl ?? null;
-      else atual.nota = signed?.signedUrl ?? null;
-      documentosPorDespesa.set(c.despesa_id, atual);
-    })
-  );
+  const [documentosPorDespesa, notasCompletas] = await documentosRelatorio(supabase, idsDespesas, true);
+  const liquidos = valoresLiquidos(notasCompletas);
 
   const header = [
     "Data",

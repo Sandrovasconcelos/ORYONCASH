@@ -74,7 +74,7 @@ export async function listAtividades(limite = 50) {
   const supabase = createAdminClient();
   const { data } = await supabase
     .from("atividades")
-    .select("*")
+    .select("id, tipo, resumo, created_at")
     .order("created_at", { ascending: false })
     .limit(limite);
   return data ?? [];

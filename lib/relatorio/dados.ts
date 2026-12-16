@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDataBrasil } from "@/lib/format-date";
-import { carregarNotas, valoresLiquidos } from "@/lib/despesas/notas";
-import { consultarEmLotes } from "@/lib/supabase/emLotes";
+import { valoresLiquidos } from "@/lib/despesas/notas";
+import { documentosRelatorio } from "@/lib/relatorio/documentos";
 
 const PALETA_GRUPOS_NOTA = ["#296dd1", "#7c3aed", "#bd7600", "#0f766e", "#c2185b", "#4d7c0f"];
 
@@ -148,25 +148,7 @@ export async function buscarDadosRelatorio(filtros: FiltrosRelatorio): Promise<D
   const despesasBrutas = data ?? [];
 
   const idsDespesas = despesasBrutas.map((d) => d.id);
-  const { data: comprovantesData } = await consultarEmLotes(idsDespesas, (lote) =>
-    supabase.from("despesa_comprovantes").select("despesa_id, tipo_documento, storage_bucket, storage_path").in("despesa_id", lote)
-  );
-  // 7 dias em vez de 1 hora - o PDF costuma ser salvo/reaberto ou mandado
-  // por WhatsApp bem depois de gerado, entao o link nao pode expirar cedo.
-  const VALIDADE_LINK_DOCUMENTO = 60 * 60 * 24 * 7;
-  const documentosPorDespesa = new Map<string, { nota: string | null; comprovante: string | null }>();
-  await Promise.all(
-    (comprovantesData ?? []).map(async (c) => {
-      if (!c.despesa_id) return;
-      const { data: signed } = await supabase.storage
-        .from(c.storage_bucket)
-        .createSignedUrl(c.storage_path, VALIDADE_LINK_DOCUMENTO);
-      const atual = documentosPorDespesa.get(c.despesa_id) ?? { nota: null, comprovante: null };
-      if (c.tipo_documento === "comprovante_pagamento") atual.comprovante = signed?.signedUrl ?? null;
-      else atual.nota = signed?.signedUrl ?? null;
-      documentosPorDespesa.set(c.despesa_id, atual);
-    })
-  );
+  const [documentosPorDespesa, notasCompletas] = await documentosRelatorio(supabase, idsDespesas);
 
   // Varios itens de uma mesma nota viram varias despesas (uma por item), que
   // compartilham o mesmo arquivo em despesa_comprovantes - agrupa visualmente
@@ -176,12 +158,9 @@ export async function buscarDadosRelatorio(filtros: FiltrosRelatorio): Promise<D
   {
     const idsPorChave = new Map<string, string[]>();
     for (const d of despesasBrutas) {
-      const comprovantesDaDespesa = (comprovantesData ?? []).filter((c) => c.despesa_id === d.id);
-      const arquivoCompartilhado =
-        comprovantesDaDespesa.find((c) => c.tipo_documento === "documento_cobranca") ??
-        comprovantesDaDespesa.find((c) => c.tipo_documento === "comprovante_pagamento");
-      if (!arquivoCompartilhado) continue;
-      const chave = `${arquivoCompartilhado.storage_bucket}/${arquivoCompartilhado.storage_path}`;
+      const documentos = documentosPorDespesa.get(d.id);
+      const chave = documentos?.chaveNota ?? documentos?.chavePagamento;
+      if (!chave) continue;
       const lista = idsPorChave.get(chave) ?? [];
       lista.push(d.id);
       idsPorChave.set(chave, lista);
@@ -196,7 +175,6 @@ export async function buscarDadosRelatorio(filtros: FiltrosRelatorio): Promise<D
       corIndex += 1;
     }
   }
-  const notasCompletas = await carregarNotas(idsDespesas);
   const liquidos = valoresLiquidos(notasCompletas);
 
   const despesas: DespesaRelatorio[] = despesasBrutas.map((d) => {
