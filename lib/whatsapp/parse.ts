@@ -12,6 +12,7 @@ export type IncomingMessage = {
   from: string;
   text: string | null;
   replyId: string | null;
+  flow?: string;
   media: IncomingMedia | null;
 };
 
@@ -27,6 +28,7 @@ type WebhookPayload = {
           interactive?: {
             type: string;
             list_reply?: { id?: string };
+            nfm_reply?: { response_json?: string };
             button_reply?: { id?: string };
           };
           image?: { id: string; mime_type: string; caption?: string };
@@ -83,6 +85,7 @@ function normalizar(message: MensagemMeta): IncomingMessage {
 
   if (message.type === "interactive") {
     const interactive = message.interactive;
+    if (interactive?.type === "nfm_reply") return {id,from,text:null,replyId:"rev:flow",media:null,flow:interactive.nfm_reply?.response_json ?? ""};
     // Botao ou item de lista de uma lista numerada (n:<numero>) = a pessoa digitou o numero.
     const idDaResposta =
       interactive?.type === "list_reply"

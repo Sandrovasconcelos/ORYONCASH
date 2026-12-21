@@ -1,0 +1,171 @@
+{
+  "version": "7.1",
+  "screens": [
+    {
+      "id": "REVISAO",
+      "title": "Corrigir nota",
+      "terminal": true,
+      "data": {
+        "alvo": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo"
+            }
+          ]
+        },
+        "categoria": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo"
+            }
+          ]
+        },
+        "etapa": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo"
+            }
+          ]
+        },
+        "obra": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo"
+            }
+          ]
+        },
+        "conta": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "Preencha só o que deseja mudar. Para trocar a obra, escolha apenas a nova obra e revise as etapas depois."
+          },
+          {
+            "type": "Form",
+            "name": "form",
+            "children": [
+              {
+                "type": "Dropdown",
+                "label": "Itens a corrigir",
+                "name": "alvo",
+                "data-source": "${data.alvo}"
+              },
+              {
+                "type": "Dropdown",
+                "label": "Categoria",
+                "name": "categoria",
+                "data-source": "${data.categoria}"
+              },
+              {
+                "type": "Dropdown",
+                "label": "Etapa",
+                "name": "etapa",
+                "data-source": "${data.etapa}"
+              },
+              {
+                "type": "Dropdown",
+                "label": "Obra da nota",
+                "name": "obra",
+                "data-source": "${data.obra}"
+              },
+              {
+                "type": "Dropdown",
+                "label": "Conta de origem",
+                "name": "conta",
+                "data-source": "${data.conta}"
+              },
+              {
+                "type": "Footer",
+                "label": "Rever no WhatsApp",
+                "on-click-action": {
+                  "name": "complete",
+                  "payload": {
+                    "alvo": "${form.alvo}",
+                    "categoria": "${form.categoria}",
+                    "etapa": "${form.etapa}",
+                    "obra": "${form.obra}",
+                    "conta": "${form.conta}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Revisao } from "@/lib/revisao/modelo";
 import type { InvoiceData } from "@/lib/gemini/extractInvoice";
 import { contaDoPagamento, fornecedorDoDocumento, type DocLote, type RascunhoLote } from "./lote-rascunho";
-import { receberArquivoLote, responderLote } from "./lote-fluxo";
+import { concluirRevisaoLote, receberArquivoLote, responderLote } from "./lote-fluxo";
 import { registrarLoteNotas } from "./lote-persistencia";
 import { sendButtons } from "@/lib/whatsapp/messages";
 import { saveSession, resetSession } from "@/lib/whatsapp/session";
 import { resolverPorNumeroOuNome } from "./queries";
 import { listObrasAtivas } from "./queries";
 
+vi.mock("@/lib/gemini/chamarGemini",()=>({chamarGemini:async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({mudancas:[{itens:[1,2,3],categoria:1,etapa:1}]})}]}}]})}));
 vi.mock("@/lib/whatsapp/session",()=>({saveSession:vi.fn(),resetSession:vi.fn()}));
 vi.mock("@/lib/whatsapp/messages",()=>({sendText:vi.fn(),sendButtons:vi.fn()}));
 vi.mock("./menu",()=>({sendMenuPrincipal:vi.fn()}));
@@ -34,6 +36,7 @@ nota1.leitura.valorDesconto=3;
 const simples=vi.fn();
 const digitar=(text:string,replyId:string|null=null)=>responderLote(pessoa,{from:pessoa,id:"wamid",text,replyId,media:null},rascunho(),simples);
 beforeEach(()=>{
+  vi.stubEnv("WHATSAPP_REVISAO","0");
   vi.clearAllMocks();
   vi.mocked(resolverPorNumeroOuNome).mockImplementation((lista,texto)=>lista[Number(texto)-1]??null);
 });
@@ -104,4 +107,23 @@ describe("lançamento conjunto por WhatsApp",()=>{
     await digitar("1");
     expect(rascunho().fase).toBe("obra"); expect(registrarLoteNotas).not.toHaveBeenCalled();
   });
+});
+
+it("revisa as duas notas juntas e ainda exige motivo e confirmação do Pix",async()=>{
+  vi.stubEnv("WHATSAPP_REVISAO","1");
+  await receberArquivoLote(pessoa,nota1);
+  await receberArquivoLote(pessoa,pag,rascunho());
+  await receberArquivoLote(pessoa,nota2,rascunho());
+  for(const resposta of ["1","2","1"]) await digitar(resposta);
+  const [,estado,dados]=vi.mocked(saveSession).mock.calls.at(-1)!;
+  expect(estado).toBe("revisao_nota");
+  const r=dados!.revisao as Revisao;
+  expect(r.itens.map(i=>i.nota)).toEqual([1,1,2]);
+  await concluirRevisaoLote(pessoa,{telefone:pessoa,estado_atual:estado,dados_coletados:dados!},r);
+  expect(rascunho().fase).toBe("motivo");
+  await digitar("Desconto no Pix");
+  expect(registrarLoteNotas).not.toHaveBeenCalled();
+  await digitar("Confirmar");
+  expect(registrarLoteNotas).toHaveBeenCalledOnce();
+  expect(vi.mocked(registrarLoteNotas).mock.calls[0][0].notas.map(n=>n.itens.length)).toEqual([2,1]);
 });

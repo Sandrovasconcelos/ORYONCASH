@@ -1,7 +1,9 @@
 import * as Sentry from "@sentry/nextjs";
 import { createHash } from "node:crypto";
 import { ehTelegram } from "@/lib/telegram/ids";
-import { loteDaSessao, receberArquivoLote, responderLote } from "./lote-fluxo";
+import { iniciar, responder } from "@/lib/revisao/conversa";
+import { ESTADO as REVISAO } from "@/lib/revisao/sessao";
+import { concluirRevisaoLote, loteDaSessao, receberArquivoLote, responderLote } from "./lote-fluxo";
 import { documentoJaRegistradoEmLote } from "./lote-persistencia";
 import type { IncomingMessage, IncomingMedia } from "@/lib/whatsapp/parse";
 import { sendText, sendButtons } from "@/lib/whatsapp/messages";
@@ -67,6 +69,7 @@ import {
   createMaterial,
   createFornecedor,
   createDespesa,
+  criarDespesasDaNota,
   getObraResumo,
   findOrCreateMaterial,
   findOrCreateFornecedorPorNota,
@@ -121,11 +124,13 @@ const MIME_TYPES_PLANILHA = [
 type ItemNotaClassificado = InvoiceItem & {
   categoriaId: string;
   categoriaNome: string;
-  etapaId: string;
+  etapaId: string | null;
   etapaNome: string;
 };
 
 type Dados = {
+  revisaoConfirmada?: boolean;
+  contaRevisada?: string;
   valor?: number;
   quantidade?: number | null;
   valorUnitario?: number | null;
@@ -298,6 +303,36 @@ function isMenuReply(replyId: string | null): boolean {
 export async function handleIncomingMessage(message: IncomingMessage) {
   const { from } = message;
   const session = await getSession(from);
+
+  if (!ehTelegram(from) && session.estado_atual === REVISAO) {
+    const r = await responder(session, message);
+    if (!r) return;
+    if (r === "cancelar") {
+      await resetSession(from);
+      return sendMenuPrincipal(from, "Revisão cancelada. Nenhuma despesa foi criada.");
+    }
+    const dados = session.dados_coletados as Dados;
+    delete session.dados_coletados.revisao;
+    if (session.dados_coletados.lote) return concluirRevisaoLote(from, session, r);
+    if (r === "manual") return perguntarClassificacaoItemAtual(from, dados);
+    const obra = r.obras[r.obra - 1];
+    dados.obraId = obra.id;
+    dados.obraNome = obra.nome;
+    dados.revisaoConfirmada = true;
+    dados.contaRevisada = r.contas[r.conta - 1]?.id;
+    dados.notaItensClassificados = dados.notaItens!.map((item, p) => {
+      const linha = r.itens[p];
+      const categoria = r.categorias[linha.categoria - 1];
+      const etapa = r.etapas[linha.etapa - 1];
+      return { ...item, categoriaId: categoria.id, categoriaNome: categoria.nome,
+        etapaId: etapa?.id ?? null, etapaNome: etapa?.nome ?? "Sem etapa" };
+    });
+    return handleNotaConfirmacao(from, { ...message, replyId: "confirm:sim" }, session);
+  }
+  if (message.replyId?.startsWith("rev:")) {
+    await sendText(from, "Esta revisão já terminou ou expirou.");
+    return;
+  }
 
   // "Ver mais" / "Anterior" de uma lista do WhatsApp: so mostra outra pagina, sem mexer no fluxo.
   const pagina = message.replyId?.match(/^pg:([^:]+):(\d+)$/);
@@ -2064,6 +2099,10 @@ async function handleNotaAguardandoObra(
     notaItemIndiceAtual: 0,
     notaItensClassificados: [],
   };
+  const itens = dados.notaItens ?? [];
+  if (!ehTelegram(from) && itens.length > 1 && await iniciar(from, dados, obra.id,
+    `🧾 ${dados.fornecedorNome ?? "Nota"}${dados.notaAvisoDesconto ?? ""}${dados.dataDespesa ? " · " + formatDataBR(dados.dataDespesa) : ""}`,
+    dados.notaValorTotal ?? itens.reduce((s, i) => s + i.valorTotal, 0), itens)) return;
   await perguntarClassificacaoItemAtual(from, dados);
 }
 
@@ -2206,13 +2245,17 @@ async function handleNotaConfirmacao(
   });
 
   try {
-    for (const item of itens) {
-      const ehMaterial = item.categoriaNome.toLowerCase() === "material";
-      const material = ehMaterial
-        ? await findOrCreateMaterial(item.descricao, item.categoriaId)
-        : null;
-
-      const despesa = await createDespesa({
+    const materiais = new Map<string, string>();
+    const nomes = [...new Map(itens.filter(i => i.categoriaNome.toLowerCase() === "material")
+      .map(i => [i.descricao.toLowerCase(), i])).values()];
+    for (let p = 0; p < nomes.length; p += 8) {
+      await Promise.all(nomes.slice(p, p + 8).map(async item => {
+        const material = await findOrCreateMaterial(item.descricao, item.categoriaId);
+        if (material) materiais.set(item.descricao.toLowerCase(), material.id);
+      }));
+    }
+    const ids = await criarDespesasDaNota(itens.map(item => ({
+        contaBancariaId: dados.contaRevisada,
         obraId: dados.obraId!,
         categoriaId: item.categoriaId,
         etapaId: item.etapaId,
@@ -2220,7 +2263,7 @@ async function handleNotaConfirmacao(
         descricao: item.descricao,
         quantidade: item.quantidade,
         valorUnitario: item.valorUnitario,
-        materialId: material?.id ?? null,
+        materialId: item.categoriaNome.toLowerCase() === "material" ? materiais.get(item.descricao.toLowerCase()) ?? null : null,
         fornecedorId: dados.fornecedorId ?? null,
         criadoPorTelefone: from,
         criadoPorNome: autorNome,
@@ -2230,14 +2273,18 @@ async function handleNotaConfirmacao(
         dados.comprovante?.tipoDocumento === "comprovante_pagamento"
           ? dados.comprovante.tipoDocumento
           : null,
-      });
+    })), dados.revisaoConfirmada ? { total: dados.notaValorTotal ?? itens.reduce((v, i) => v + i.valorTotal, 0) } : undefined);
+    despesaIdsPagamento.push(...ids);
+    let falhouAnexo = false;
+    for (let p = 0; p < itens.length; p += 8) {
+      await Promise.all(itens.slice(p, p + 8).map(async (item, j) => {
+      const despesa = { id: ids[p + j] };
       if (dados.comprovante) {
         await vincularComprovanteDespesa({
           despesaId: despesa.id,
           comprovante: dados.comprovante,
-        });
+        }).catch(() => { falhouAnexo = true; });
       }
-      despesaIdsPagamento.push(despesa.id);
 
       await registrarAtividade({
         tipo: "criacao",
@@ -2249,7 +2296,9 @@ async function handleNotaConfirmacao(
         resumo: `Despesa de ${formatBRL(item.valorTotal)} (${item.descricao}, nota fiscal) registrada por ${autorNome}`,
         dadosDepois: item,
       });
+      }));
     }
+    if (falhouAnexo) throw new Error("Falha ao vincular anexos da nota");
   } catch (error) {
     console.error("Erro ao registrar itens da nota:", error);
     await saveSession(from, ESTADOS.ANEXAR_PAGAMENTO_ARQUIVO, {
@@ -2257,7 +2306,7 @@ async function handleNotaConfirmacao(
     });
     await sendText(
       from,
-      `⚠️ Deu um erro no meio do registro da nota. ${despesaIdsPagamento.length} de ${itens.length} item(ns) foram lançados com sucesso antes da falha - confira em Lançamentos e relance o restante manualmente se precisar.`
+      `⚠️ ${despesaIdsPagamento.length ? "Itens gravados. Verifique os anexos e o histórico." : "Não consegui confirmar a gravação. Confira em Lançamentos antes de tentar novamente."}`
     );
     await sendMenuPrincipal(from);
     return;

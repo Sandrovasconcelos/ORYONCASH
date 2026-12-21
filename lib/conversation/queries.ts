@@ -678,7 +678,8 @@ export async function findOrCreateFornecedorPorNota(dados: {
   return createFornecedor(nome, null, campos);
 }
 
-export async function createDespesa(input: {
+type NovaDespesa = {
+  contaBancariaId?: string;
   obraId: string | null;
   categoriaId: string;
   etapaId: string | null;
@@ -693,9 +694,10 @@ export async function createDespesa(input: {
   /** Data do gasto (AAAA-MM-DD); padrao = hoje. Usada quando o lancamento vem do extrato. */
   data?: string;
   documentoAnexado?: "documento_cobranca" | "comprovante_pagamento" | null;
-}) {
-  const supabase = createAdminClient();
-  const comAutoria: DespesaInsert = {
+};
+function camposDespesa(input: NovaDespesa): DespesaInsert {
+  return {
+    ...(input.contaBancariaId ? { conta_bancaria_id: input.contaBancariaId } : {}),
     obra_id: input.obraId,
     categoria_id: input.categoriaId,
     etapa_id: input.etapaId,
@@ -710,7 +712,25 @@ export async function createDespesa(input: {
     criado_por_telefone: input.criadoPorTelefone ?? null,
     criado_por_nome: input.criadoPorNome ?? null,
   };
+}
 
+export async function criarDespesasDaNota(itens: NovaDespesa[], resumo?: {total: number}) {
+  // Um INSERT para a nota inteira. IDs prévios preservam a correspondência sem depender da ordem de retorno.
+  const linhas = itens.map(i => ({ ...camposDespesa(i), id: crypto.randomUUID() }));
+  await createAdminClient().from("despesas").insert(linhas).throwOnError();
+  if (resumo) {
+    avisarDespesa({ ...itens[0], valor: resumo.total, etapaId: null, quantidade: null,
+      materialId: null, valorUnitario: null, descricao: "Nota com " + itens.length + " itens" },
+      undefined, linhas[0].data, new Set(itens.map(i => i.categoriaId)).size > 1);
+  } else {
+    linhas.forEach((linha, i) => avisarDespesa(itens[i], linha.id, linha.data));
+  }
+  return linhas.map(linha => linha.id);
+}
+
+export async function createDespesa(input: NovaDespesa) {
+  const supabase = createAdminClient();
+  const comAutoria = camposDespesa(input);
   // Retenta sem criado_por_* e/ou quantidade/valor_unitario se essas
   // migrations ainda nao tiverem rodado no banco - mesma logica defensiva
   // ja usada em outros pontos do app pra colunas novas.
@@ -739,13 +759,19 @@ export async function createDespesa(input: {
 
   if (result.error) throw result.error;
 
+  avisarDespesa(input, result.data.id, comAutoria.data);
+  return result.data;
+}
+
+function avisarDespesa(input: NovaDespesa, id: string | undefined, data: DespesaInsert["data"], variasCategorias = false) {
   const aviso = notificarLancamento({
-    despesaId: result.data.id,
+    despesaId: id,
+    variasCategorias,
     etapaId: input.etapaId,
     fornecedorId: input.fornecedorId ?? null,
     quantidade: input.quantidade ?? null,
     valorUnitario: input.valorUnitario ?? null,
-    data: comAutoria.data,
+    data,
     valor: input.valor,
     categoriaId: input.categoriaId,
     obraId: input.obraId,
@@ -766,8 +792,6 @@ export async function createDespesa(input: {
   } catch {
     // sem contexto de requisicao
   }
-
-  return result.data;
 }
 
 export async function listFornecedores() {

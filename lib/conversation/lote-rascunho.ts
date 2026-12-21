@@ -26,6 +26,7 @@ export function contaDoPagamento(contas:IdentidadeConta[], d:InvoiceData) {
 export type ClassificacaoLote = { categoria: Escolha; etapa?: Escolha };
 export type DocLote = { leitura: InvoiceData; arquivo: ArquivoLote; fornecedor?: Escolha };
 export type RascunhoLote = {
+  revisado?: "manual" | "grupos";
   chave: string;
   fase: "arquivos" | "preparar" | "fornecedor" | "obra" | "conta" | "categoria" | "etapa" | "data" | "motivo" | "confirmar" | "corrigir";
   notas: DocLote[]; pagamento?: DocLote; obra?: Escolha; conta?: Escolha;

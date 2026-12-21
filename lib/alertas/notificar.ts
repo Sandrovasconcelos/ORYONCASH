@@ -188,6 +188,7 @@ export async function enviarResumoSemanal(): Promise<{ enviado: boolean; motivo?
  * acabou de fazer e ja viu confirmado na hora.
  */
 export async function notificarLancamento(input: {
+  variasCategorias?: boolean;
   despesaId?: string;
   etapaId?: string | null;
   fornecedorId?: string | null;
@@ -233,7 +234,7 @@ export async function notificarLancamento(input: {
 
   const mensagem = formatarNotificacaoLancamento({
     valor: input.valor,
-    categoriaNome: categoria?.nome ?? "Sem categoria",
+    categoriaNome: input.variasCategorias ? "Várias categorias" : categoria?.nome ?? "Sem categoria",
     obraNome: obra?.nome ?? null,
     obraOrcamento: (obra as { orcamento_total?: number } | null)?.orcamento_total ?? null,
     obraGasto: gastoTotalObra,

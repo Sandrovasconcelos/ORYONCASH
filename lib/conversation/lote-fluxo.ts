@@ -1,3 +1,6 @@
+import { iniciar } from "@/lib/revisao/conversa";
+import type { Revisao } from "@/lib/revisao/modelo";
+
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "@/lib/whatsapp/parse";
 import { sendButtons, sendText } from "@/lib/whatsapp/messages";
@@ -59,7 +62,25 @@ async function opcoes(from: string, l: RascunhoLote): Promise<Escolha[]> {
     default: return [];
   }
 }
+export async function concluirRevisaoLote(from:string, s:Session, r:Revisao|"manual") {
+  const l = s.dados_coletados.lote as unknown as RascunhoLote;
+  l.chave = randomUUID().slice(0,12);
+  l.revisado = r === "manual" ? "manual" : "grupos";
+  if (r !== "manual") {
+    l.obra = r.obras[r.obra-1];
+    l.conta = r.contas[r.conta-1];
+    l.classificacoes = r.itens.map(i=>({categoria:r.categorias[i.categoria-1],etapa:r.etapas[i.etapa-1]}));
+    l.dataPagamento ??= dataDePagamentoValida(l.pagamento!.leitura.dataDocumento,hojeNoBrasil()) ?? undefined;
+    l.fase = !l.dataPagamento ? "data" : diferencaLote(l)!==0 && !l.motivo ? "motivo" : "confirmar";
+  }
+  await salvar(from,l);
+  return perguntar(from,l);
+}
+
 async function perguntar(from: string, l: RascunhoLote) {
+  if (l.fase==="categoria" && !l.indice && !l.revisado && l.obra && l.conta &&
+    await iniciar(from,{lote:l as unknown as Json},l.obra.id,l.notas.map(docInfo).join("\n"),
+      l.notas.reduce((s,n)=>s+totalDocumento(n),0),itensLote(l),l.notas[0].leitura.itens.length,l.conta.id)) return;
   switch(l.fase) {
     case "preparar": {
       const [{fornecedores,contas},obras] = await Promise.all([listarIdentidadesLote(),listObrasAtivas(from)]);
@@ -99,6 +120,7 @@ export async function responderLote(from: string, m: IncomingMessage, l: Rascunh
   if (cmd === "listar") return perguntar(from,l);
   if (l.fase==="preparar") return perguntar(from,l);
   if (cmd === "corrigir" && l.notas.length===2 && l.pagamento) {
+    delete l.revisado;
     l.fase="corrigir";
     // A confirmação exibida antes da correção não autoriza o novo resumo.
     l.chave=randomUUID().slice(0,12);
@@ -137,6 +159,7 @@ export async function responderLote(from: string, m: IncomingMessage, l: Rascunh
     } catch(e) {
       if(e instanceof LoteDuplicadoError) return sendText(from,"⚠️ Um documento já está registrado. Confira no app; use *corrigir* para substituir o arquivo ou *cancelar*. Não dupliquei o lançamento.");
       if(e instanceof LoteValidacaoError) {
+        delete l.revisado;
         l.fase="corrigir"; l.chave=randomUUID().slice(0,12);
         await salvar(from,l);
         await sendText(from,"⚠️ O cadastro ou os dados do lote não passaram na validação. As despesas não foram gravadas e o rascunho continua aqui.");
