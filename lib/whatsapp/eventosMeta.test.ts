@@ -1,3 +1,4 @@
+import { resumoTarifacao } from "./eventosMeta";
 import { describe, expect, it } from "vitest";
 import { extrairEventosMeta, mensagemDeAviso } from "./eventosMeta";
 
@@ -85,4 +86,17 @@ describe("extrairEventosMeta", () => {
     const eventos = extrairEventosMeta(envelope("account_review_update", { decision: "APPROVED" }));
     expect(mensagemDeAviso(eventos)).toContain("APPROVED");
   });
+});
+
+it("separa tarifas sem contar envio, leitura, falha ou preço desconhecido", () => {
+  const pricing = { billable: true, type: "regular", category: "service" };
+  const statuses = [
+    ...["sent", "delivered", "read", "failed"].map(status => ({status, pricing, recipient_id:"privado"})),
+    {status:"delivered", pricing:{billable:false, category:"service", subtype:"free_tier"}},
+    {status:"delivered", pricing:{billable:true, category:"utility"}},
+    {status:"delivered"},
+  ];
+  expect(resumoTarifacao({entry:[{changes:[{field:"messages",value:{statuses}}]}]}))
+    .toEqual({servicoPago:1, outroPago:1, gratis:1});
+  expect(resumoTarifacao(null)).toEqual({servicoPago:0, outroPago:0, gratis:0});
 });

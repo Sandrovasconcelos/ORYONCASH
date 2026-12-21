@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enviarNotificacao, numeroNotificacao } from "@/lib/alertas/notificar";
-import { extrairEventosMeta, mensagemDeAviso } from "./eventosMeta";
+import { extrairEventosMeta, mensagemDeAviso, resumoTarifacao } from "./eventosMeta";
 
 /**
  * Guarda os avisos da Meta (ban, revisao, alertas, falhas graves de envio)
@@ -11,6 +11,10 @@ import { extrairEventosMeta, mensagemDeAviso } from "./eventosMeta";
 export async function registrarEventosMeta(payload: unknown): Promise<void> {
   try {
     const eventos = extrairEventosMeta(payload);
+    const tarifas = resumoTarifacao(payload);
+    if (tarifas.servicoPago || tarifas.outroPago || tarifas.gratis) {
+      console.info("WhatsApp: tarifação das entregas", tarifas);
+    }
     if (eventos.length === 0) return;
 
     console.error("Aviso da Meta no webhook:", JSON.stringify(eventos.map((e) => ({ campo: e.campo, evento: e.evento, resumo: e.resumo }))));

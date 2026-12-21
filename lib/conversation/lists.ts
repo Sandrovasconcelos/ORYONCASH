@@ -1,3 +1,4 @@
+import { ehTelegram } from "@/lib/telegram/ids";
 import { sendList, sendText, sendButtons } from "@/lib/whatsapp/messages";
 import {
   listObrasAtivas,
@@ -22,12 +23,18 @@ function formatarListaNumerada(itens: { nome: string }[]): string {
   return itens.map((item, indice) => `${indice + 1}. ${item.nome}`).join("\n");
 }
 
-export async function sendListObras(to: string) {
+export async function sendListObras(to: string, contexto?: string) {
   const obras = await listObrasAtivas(to);
-  await sendText(
-    to,
-    `🏗️ *Selecione a obra*\n\n${formatarListaNumerada(obras)}\n\nResponda com o número ou digite o nome.`
-  );
+  const lista = `🏗️ *Selecione a obra*\n\n${formatarListaNumerada(obras)}\n\nResponda com o número ou digite o nome.`;
+  // A descrição livre não pode virar uma opção da lista nativa.
+  if (contexto) {
+    if (ehTelegram(to) || contexto.length + lista.length + 2 > 1024 || /^\s*\d+\.\s/m.test(contexto)) {
+      await sendText(to, contexto, { listaEmTexto: true });
+    } else {
+      return sendText(to, contexto + "\n\n" + lista);
+    }
+  }
+  return sendText(to, lista);
 }
 
 export async function sendListObrasParaRelatorio(to: string) {
@@ -40,22 +47,23 @@ export async function sendListObrasParaRelatorio(to: string) {
   );
 }
 
-export async function sendListCategorias(to: string) {
-  const categorias = await listCategorias();
-  await sendText(
-    to,
-    `📁 *Selecione a categoria*\n\n${formatarListaNumerada(categorias)}\n\nResponda com o número ou digite o nome.`,
-    { listaEmTexto: true }
-  );
+async function enviarPerguntaNumerada(to: string, contexto: string | undefined, lista: string) {
+  const texto = contexto ? contexto + "\n\n" + lista : lista;
+  if (contexto && (ehTelegram(to) || texto.length > 4096)) {
+    await sendText(to, contexto);
+    return sendText(to, lista, { listaEmTexto: true });
+  }
+  return sendText(to, texto, { listaEmTexto: true });
 }
 
-export async function sendListEtapas(to: string, obraId: string) {
+export async function sendListCategorias(to: string, contexto?: string) {
+  const categorias = await listCategorias();
+  await enviarPerguntaNumerada(to, contexto, `📁 *Selecione a categoria*\n\n${formatarListaNumerada(categorias)}\n\nResponda com o número ou digite o nome.`);
+}
+
+export async function sendListEtapas(to: string, obraId: string, contexto?: string) {
   const etapas = await listEtapasParaObra(obraId);
-  await sendText(
-    to,
-    `📐 *Em qual etapa da obra?*\n\n${formatarListaNumerada(etapas)}\n\nResponda com o número ou digite o nome.`,
-    { listaEmTexto: true }
-  );
+  await enviarPerguntaNumerada(to, contexto, `📐 *Em qual etapa da obra?*\n\n${formatarListaNumerada(etapas)}\n\nResponda com o número ou digite o nome.`);
 }
 
 export async function sendListFornecedores(to: string) {

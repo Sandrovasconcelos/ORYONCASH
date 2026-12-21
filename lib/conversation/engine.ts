@@ -346,8 +346,7 @@ export async function handleIncomingMessage(message: IncomingMessage) {
 
   if (textoNormalizado && COMANDOS_CANCELAR.includes(textoNormalizado)) {
     await resetSession(from);
-    await sendText(from, "🏠 Ok, voltando ao menu principal.");
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, "🏠 Ok, voltando ao menu principal.");
     return;
   }
 
@@ -1102,42 +1101,45 @@ async function handleDespesaConfirmacao(
         categoriaId: dados.categoriaId,
         fornecedorId: dados.fornecedorId ?? null,
       });
-      await sendText(from, "✅ Despesa registrada e conciliada com o extrato.");
       await resetSession(from);
-      await sendMenuPrincipal(from);
+      await sendMenuPrincipal(from, "✅ Despesa registrada e conciliada com o extrato.");
       return;
     }
 
-    await sendText(from, "✅ Despesa registrada com sucesso!");
-
+    const sucesso = "✅ Despesa registrada com sucesso!";
     if (dados.comprovante?.tipoDocumento === "comprovante_pagamento") {
-      await sendText(
-        from,
+      await resetSession(from);
+      await sendMenuPrincipal(from, sucesso,
         "💳 Pagamento marcado como comprovado porque o arquivo enviado já era um comprovante de pagamento."
       );
-      await resetSession(from);
-      await sendMenuPrincipal(from);
       return;
     }
 
     await saveSession(from, ESTADOS.ANEXAR_PAGAMENTO_ARQUIVO, {
       despesaIdsPagamento: [despesa.id],
     });
-    await sendText(
-      from,
+    await enviarPedidoDeComprovante(
+      from, sucesso,
       "💳 Se você já tiver o comprovante de pagamento dessa conta/nota, envie a imagem ou PDF agora. Se ainda não tiver, digite *pular* ou *menu*."
     );
     return;
   }
 
   if (message.replyId === "confirm:nao") {
-    await sendText(from, "🚫 Despesa cancelada.");
     await resetSession(from);
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, "🚫 Despesa cancelada.");
     return;
   }
 
   await enviarConfirmacao(from, session.dados_coletados);
+}
+
+async function enviarPedidoDeComprovante(from: string, sucesso: string, pedido: string) {
+  if (ehTelegram(from) || sucesso.length + pedido.length + 2 > 4096) {
+    await sendText(from, sucesso);
+    return sendText(from, pedido);
+  }
+  return sendText(from, sucesso + "\n\n" + pedido, { listaEmTexto: true });
 }
 
 // ---------- Cadastrar Obra ----------
@@ -1277,9 +1279,8 @@ async function handleCadastroFornecedorContato(
     resumo: `Fornecedor "${nome}" cadastrado por ${autorNome}`,
     dadosDepois: { nome, contato },
   });
-  await sendText(from, `✅ Fornecedor "${nome}" cadastrado.`);
   await resetSession(from);
-  await sendMenuPrincipal(from);
+  await sendMenuPrincipal(from, `✅ Fornecedor "${nome}" cadastrado.`);
 }
 
 // ---------- Nota Fiscal / Comprovante / Áudio ----------
@@ -1488,9 +1489,8 @@ async function handleNotaDuplicadaConfirmacao(
   const dados = session.dados_coletados as Dados;
 
   if (message.replyId === "nota_duplicada:cancelar") {
-    await sendText(from, "🚫 Ok, não lancei essa nota de novo.");
     await resetSession(from);
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, "🚫 Ok, não lancei essa nota de novo.");
     return;
   }
 
@@ -1592,11 +1592,7 @@ async function continuarProcessamentoNota(
   };
 
   await saveSession(from, ESTADOS.NOTA_AGUARDANDO_OBRA, dados);
-  await sendText(
-    from,
-    `🏗️ Encontrei ${invoice.itens.length} itens do fornecedor *${fornecedor.nome}*. Em qual obra isso deve ser lançado?`
-  );
-  await sendListObras(from);
+  await sendListObras(from, `🏗️ Encontrei ${invoice.itens.length} itens do fornecedor *${fornecedor.nome}*. Em qual obra isso deve ser lançado?`);
 }
 
 async function handleAudioRecebido(from: string, media: IncomingMedia) {
@@ -1759,8 +1755,7 @@ async function iniciarDespesaUnicaExtraida(
   const obra = pistas.obra ? await findObraPorPista(pistas.obra, from) : null;
   if (!obra) {
     await saveSession(from, ESTADOS.DESPESA_OBRA, dados);
-    await sendText(from, `${resumo}\n\n🏗️ Em qual obra isso deve ser lançado?`);
-    await sendListObras(from);
+    await sendListObras(from, resumo);
     return;
   }
   dados.obraId = obra.id;
@@ -1769,8 +1764,7 @@ async function iniciarDespesaUnicaExtraida(
   const categoria = pistas.categoria ? await findCategoriaPorPista(pistas.categoria) : null;
   if (!categoria) {
     await saveSession(from, ESTADOS.DESPESA_CATEGORIA, dados);
-    await sendText(from, `${resumo}\n🏗️ *Obra:* ${obra.nome}\n\n📁 Qual a categoria?`);
-    await sendListCategorias(from);
+    await sendListCategorias(from, `${resumo}\n🏗️ *Obra:* ${obra.nome}`);
     return;
   }
   dados.categoriaId = categoria.id;
@@ -1786,8 +1780,7 @@ async function iniciarDespesaUnicaExtraida(
   const etapa = pistas.etapa ? await findEtapaPorPista(obra.id, pistas.etapa) : null;
   if (!etapa) {
     await saveSession(from, ESTADOS.DESPESA_ETAPA, dados);
-    await sendText(from, `${linhasSabidas}\n\n📐 Qual a etapa?`);
-    await sendListEtapas(from, obra.id);
+    await sendListEtapas(from, obra.id, linhasSabidas);
     return;
   }
   dados.etapaId = etapa.id;
@@ -1912,9 +1905,8 @@ async function handleAnexarPagamentoSelecionandoLancamento(
       for (const id of nota?.membros ?? [despesa.id]) await updateDespesaCampo(id, { data: dados.dataDespesa });
       avisoData = ` A data do lançamento agora é ${formatDataBR(dados.dataDespesa)} (dia do pagamento no comprovante).`;
     }
-    await sendText(from, `✅ Comprovante de pagamento vinculado com sucesso.${avisoData}`);
     await resetSession(from);
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, `✅ Comprovante de pagamento vinculado com sucesso.${avisoData}`);
     return;
   }
 
@@ -2086,11 +2078,9 @@ async function perguntarClassificacaoItemAtual(from: string, dados: Dados) {
   const item = itens[indice];
 
   await saveSession(from, ESTADOS.NOTA_ITEM_CATEGORIA, dados);
-  await sendText(
-    from,
-    `💰 Item ${indice + 1}/${itens.length}: *${item.descricao}* — ${formatBRL(item.valorTotal)}\nQual a categoria desse item?`
+  await sendListCategorias(from,
+    `💰 Item ${indice + 1}/${itens.length}: *${item.descricao}* — ${formatBRL(item.valorTotal)}`
   );
-  await sendListCategorias(from);
 }
 
 async function handleNotaItemCategoria(
@@ -2192,9 +2182,8 @@ async function handleNotaConfirmacao(
   session: Session
 ) {
   if (message.replyId === "confirm:nao") {
-    await sendText(from, "🚫 Registro da nota cancelado.");
     await resetSession(from);
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, "🚫 Registro da nota cancelado.");
     return;
   }
 
@@ -2274,15 +2263,12 @@ async function handleNotaConfirmacao(
     return;
   }
 
-  await sendText(
-    from,
-    `✅ Nota registrada! ${itens.length} itens lançados na obra "${dados.obraNome}".`
-  );
   await saveSession(from, ESTADOS.ANEXAR_PAGAMENTO_ARQUIVO, {
     despesaIdsPagamento,
   });
-  await sendText(
+  await enviarPedidoDeComprovante(
     from,
+    `✅ Nota registrada! ${itens.length} itens lançados na obra "${dados.obraNome}".`,
     "💳 Se você já tiver o comprovante de pagamento dessa nota/conta, envie a imagem ou PDF agora. Vou vincular o pagamento aos lançamentos dessa nota. Se ainda não tiver, digite *pular* ou *menu*."
   );
 }
@@ -2329,11 +2315,7 @@ async function handleOrcamentoRecebido(from: string, media: IncomingMedia) {
   };
 
   await saveSession(from, ESTADOS.ORCAMENTO_AGUARDANDO_OBRA, dados);
-  await sendText(
-    from,
-    `🏗️ Encontrei ${orcamento.etapas.length} etapas nesse orçamento. Para qual obra devo importar?`
-  );
-  await sendListObras(from);
+  await sendListObras(from, `🏗️ Encontrei ${orcamento.etapas.length} etapas nesse orçamento. Para qual obra devo importar?`);
 }
 
 async function handleOrcamentoAguardandoObra(
@@ -2586,9 +2568,8 @@ async function handleContaAPagarVencimento(from: string, message: IncomingMessag
 async function handleContaAPagarConfirmacao(from: string, message: IncomingMessage, session: Session) {
   const dados = session.dados_coletados as Dados;
   if (message.replyId === "confirm:nao") {
-    await sendText(from, "🚫 Cadastro cancelado.");
     await resetSession(from);
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, "🚫 Cadastro cancelado.");
     return;
   }
   if (message.replyId !== "confirm:sim") {
@@ -2717,9 +2698,8 @@ async function iniciarCorrecaoLancamento(from: string) {
   const despesas = await listDespesasRecentes(10, from);
 
   if (despesas.length === 0) {
-    await sendText(from, "📭 Nenhuma despesa registrada ainda.");
     await resetSession(from);
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, "📭 Nenhuma despesa registrada ainda.");
     return;
   }
 
@@ -2829,9 +2809,8 @@ async function handleCorrigirValorNovo(
   const dados = session.dados_coletados as Dados;
   await updateDespesaCampo(dados.despesaId!, { valor });
   await registrarEdicaoDespesa(from, dados, `Valor alterado para ${formatBRL(valor)}`, { valor });
-  await sendText(from, "✅ Valor atualizado.");
   await resetSession(from);
-  await sendMenuPrincipal(from);
+  await sendMenuPrincipal(from, "✅ Valor atualizado.");
 }
 
 async function handleCorrigirDataNova(from: string, message: IncomingMessage, session: Session) {
@@ -2843,9 +2822,8 @@ async function handleCorrigirDataNova(from: string, message: IncomingMessage, se
   const dados = session.dados_coletados as Dados;
   await updateDespesaCampo(dados.despesaId!, { data });
   await registrarEdicaoDespesa(from, dados, `Data alterada para ${data.split("-").reverse().join("/")}`, { data });
-  await sendText(from, "✅ Data atualizada.");
   await resetSession(from);
-  await sendMenuPrincipal(from);
+  await sendMenuPrincipal(from, "✅ Data atualizada.");
 }
 
 async function handleCorrigirDescricaoNova(
@@ -2863,9 +2841,8 @@ async function handleCorrigirDescricaoNova(
   await registrarEdicaoDespesa(from, dados, `Descrição alterada para "${message.text}"`, {
     descricao: message.text,
   });
-  await sendText(from, "✅ Descrição atualizada.");
   await resetSession(from);
-  await sendMenuPrincipal(from);
+  await sendMenuPrincipal(from, "✅ Descrição atualizada.");
 }
 
 async function handleCorrigirCategoriaNova(
@@ -2892,9 +2869,8 @@ async function handleCorrigirCategoriaNova(
     `Categoria alterada para "${categoria.nome}"`,
     { categoriaId: categoria.id, categoriaNome: categoria.nome }
   );
-  await sendText(from, `✅ Categoria atualizada para "${categoria.nome}".`);
   await resetSession(from);
-  await sendMenuPrincipal(from);
+  await sendMenuPrincipal(from, `✅ Categoria atualizada para "${categoria.nome}".`);
 }
 
 async function handleCorrigirEtapaNova(
@@ -2922,9 +2898,8 @@ async function handleCorrigirEtapaNova(
     etapaId: etapa.id,
     etapaNome: etapa.nome,
   });
-  await sendText(from, `✅ Etapa atualizada para "${etapa.nome}".`);
   await resetSession(from);
-  await sendMenuPrincipal(from);
+  await sendMenuPrincipal(from, `✅ Etapa atualizada para "${etapa.nome}".`);
 }
 
 async function handleCorrigirMaterialNovo(
@@ -2953,9 +2928,8 @@ async function handleCorrigirMaterialNovo(
     materialId: material.id,
     materialNome: material.nome,
   });
-  await sendText(from, `✅ Material atualizado para "${material.nome}".`);
   await resetSession(from);
-  await sendMenuPrincipal(from);
+  await sendMenuPrincipal(from, `✅ Material atualizado para "${material.nome}".`);
 }
 
 async function handleCorrigirFornecedorNovo(
@@ -2982,9 +2956,8 @@ async function handleCorrigirFornecedorNovo(
     `Fornecedor alterado para "${fornecedor.nome}"`,
     { fornecedorId: fornecedor.id, fornecedorNome: fornecedor.nome }
   );
-  await sendText(from, `✅ Fornecedor atualizado para "${fornecedor.nome}".`);
   await resetSession(from);
-  await sendMenuPrincipal(from);
+  await sendMenuPrincipal(from, `✅ Fornecedor atualizado para "${fornecedor.nome}".`);
 }
 
 async function handleCorrigirConfirmarExclusao(
@@ -3007,16 +2980,14 @@ async function handleCorrigirConfirmarExclusao(
       resumo: `Despesa de ${formatBRL(dados.despesaAntes?.valor ?? 0)} (${dados.despesaAntes?.categoriaNome ?? "—"}) excluída por ${autorNome}`,
       dadosAntes: dados.despesaAntes,
     });
-    await sendText(from, "🗑️ Despesa excluída.");
     await resetSession(from);
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, "🗑️ Despesa excluída.");
     return;
   }
 
   if (message.replyId === "confirm:nao") {
-    await sendText(from, "✅ Ok, mantido sem alterações.");
     await resetSession(from);
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, "✅ Ok, mantido sem alterações.");
     return;
   }
 
@@ -3072,9 +3043,8 @@ async function handleRemoverTipo(from: string, message: IncomingMessage) {
     tipo === "obra" ? obras : tipo === "material" ? materiais : fornecedores;
 
   if (itens.length === 0) {
-    await sendText(from, `📭 Nenhum(a) ${TIPO_REMOVER_LABEL[tipo]} cadastrado(a) ainda.`);
     await resetSession(from);
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, `📭 Nenhum(a) ${TIPO_REMOVER_LABEL[tipo]} cadastrado(a) ainda.`);
     return;
   }
 
@@ -3141,9 +3111,8 @@ async function handleRemoverConfirmacao(
   const dados = session.dados_coletados as Dados;
 
   if (message.replyId === "confirm:nao") {
-    await sendText(from, "✅ Ok, nada foi removido.");
     await resetSession(from);
-    await sendMenuPrincipal(from);
+    await sendMenuPrincipal(from, "✅ Ok, nada foi removido.");
     return;
   }
 

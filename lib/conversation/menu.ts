@@ -1,10 +1,18 @@
-import { sendList } from "@/lib/whatsapp/messages";
+import { ehTelegram } from "@/lib/telegram/ids";
+import { sendText, sendList } from "@/lib/whatsapp/messages";
 import { MENU_IDS } from "./states";
 
-export async function sendMenuPrincipal(to: string) {
+export async function sendMenuPrincipal(to: string, ...avisos: string[]) {
+  const pergunta = "O que você quer fazer agora?";
+  const corpo = [...avisos, pergunta].join("\n\n");
+  // O corpo interativo tem limite de 1024. Não truncar uma confirmação.
+  const juntar = !ehTelegram(to) && corpo.length <= 1024;
+  if (!juntar) {
+    for (const aviso of avisos) await sendText(to, aviso);
+  }
   await sendList(to, {
     headerText: "🏠 Menu Principal",
-    bodyText: "O que você quer fazer agora?",
+    bodyText: juntar ? corpo : pergunta,
     buttonText: "📋 Ver opções",
     sections: [
       {

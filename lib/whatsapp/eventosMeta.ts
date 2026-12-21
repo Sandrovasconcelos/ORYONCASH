@@ -116,3 +116,26 @@ export function mensagemDeAviso(eventos: EventoMeta[]): string {
   const linhas = eventos.map((e) => `• *${e.campo}* — ${e.evento}\n  ${e.resumo}`);
   return `📨 *Aviso da Meta (WhatsApp)*\n\n${linhas.join("\n\n")}`;
 }
+
+// Diagnóstico pontual, não é um extrato: a Meta pode reenviar webhooks.
+// Nunca incluir telefone, identificador de mensagem ou conteúdo nos logs.
+export function resumoTarifacao(payload: unknown) {
+  const entradas = (payload as {entry?: Json[]})?.entry;
+  const contagem = { servicoPago: 0, outroPago: 0, gratis: 0 };
+  if (!Array.isArray(entradas)) return contagem;
+  for (const entrada of entradas) {
+    if (!Array.isArray(entrada?.changes)) continue;
+    for (const mudanca of entrada.changes) {
+      if (mudanca?.field !== "messages" || !Array.isArray(mudanca.value?.statuses)) continue;
+      for (const status of mudanca.value.statuses) {
+        if (status?.status !== "delivered") continue;
+        const preco = status.pricing;
+        if (preco?.billable === true) {
+          if (preco.category === "service") contagem.servicoPago++;
+          else contagem.outroPago++;
+        } else if (preco?.billable === false) contagem.gratis++;
+      }
+    }
+  }
+  return contagem;
+}
