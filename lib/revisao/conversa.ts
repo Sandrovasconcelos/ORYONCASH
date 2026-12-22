@@ -19,10 +19,15 @@ import {
   type Opcao,
 } from "./modelo";
 import { ESTADO, hash, renovar, substituir } from "./sessao";
-import { botao, duvidas, guiar } from "./guiada";
+import { botao, duvidas, escolhaAntiga } from "./guiada";
 import { sugerirLocal, combinar } from "./sugestoes";
 import { interpretar } from "./interpretar";
-import { formulario, lerFormulario } from "./flow";
+import {
+  formularioLote,
+  TAMANHO_LOTE,
+  formulario,
+  lerFormulario,
+} from "./flow";
 import type { Json } from "@/lib/database.types";
 
 const texto = (to: string, t: string) =>
@@ -137,31 +142,43 @@ export async function resumo(to: string, r: Revisao, aviso = "") {
     falta = fila.reduce((a, g) => a + g.itens.length, 0);
   const corpo = [cabecalho(r), aviso].filter(Boolean);
   if (falta) {
-    const prontos = r.itens.length - falta;
-    if (r.parcial)
-      corpo.push(
-        "A IA não concluiu a classificação. A nota está salva como rascunho.",
-      );
     corpo.push(
-      prontos
-        ? `Já há sugestões para ${prontos} de ${r.itens.length} itens.`
-        : "Ainda não consegui classificar os produtos.",
+      `*Revise ${fila.length} ${fila.length === 1 ? "grupo" : "grupos"} · ${falta} ${falta === 1 ? "item" : "itens"}.*`,
     );
-    corpo.push(
-      `*Falta revisar ${falta} ${falta === 1 ? "item" : "itens"}${fila.length < falta ? " em " + fila.length + (fila.length === 1 ? " grupo" : " grupos") : ""}.*`,
-    );
-    corpo.push(
-      "Comece por " +
-        fila[0].nome.slice(0, 72) +
-        (r.parcial
-          ? ". Toque em *Revisar agora* para escolher na lista."
-          : ". Toque em *Revisar agora* ou envie um áudio com o nome do produto e a etapa."),
-    );
-    return sendButtons(to, corpo.join("\n\n"), [
-      botao(r, "guia-0-0", "Revisar agora"),
-      botao(r, "grupos", "Ver grupos"),
-      botao(r, "corrigir", "Outras opções"),
-    ]);
+    const base = corpo.join("\n\n");
+    const dica =
+      "Você também pode enviar um áudio ou digitar *lista* para responder por números.";
+    if (process.env.WHATSAPP_LOTE_FLOW_ID && r.etapas.length) {
+      try {
+        await formularioLote(
+          to,
+          r,
+          base +
+            "\n\n" +
+            (fila.length > TAMANHO_LOTE
+              ? "Revise até " + TAMANHO_LOTE + " grupos por vez. "
+              : "Preencha os grupos em um só formulário. ") +
+            dica,
+        );
+        return;
+      } catch {
+        /* Tenta o formulário individual já publicado. */
+      }
+    }
+    if (process.env.WHATSAPP_REVISAO_FLOW_ID) {
+      try {
+        await formulario(
+          to,
+          r,
+          base +
+            "\n\nEscolha um grupo e a classificação. Para aplicar a mesma etapa a vários grupos, digite *lista*. Você também pode enviar um áudio.",
+        );
+        return;
+      } catch {
+        /* Mantém todas as opções disponíveis por texto. */
+      }
+    }
+    return lista(to, r, base);
   }
   corpo.push("*Confira antes de confirmar*");
   let bloco = corpo.join("\n\n");
@@ -183,7 +200,62 @@ export async function resumo(to: string, r: Revisao, aviso = "") {
     ],
   );
 }
+async function lista(to: string, r: Revisao, base: string) {
+  const linhas = [base, "*Grupos para revisar*"];
+  let precisaCategoria = false;
+  for (const [p, g] of grupos(r).entries()) {
+    const item = r.itens[g.itens[0] - 1];
+    if (!pendente(r, item)) continue;
+    const categoria = r.categorias[item.categoria - 1];
+    if (!categoria) precisaCategoria = true;
+    linhas.push(
+      `G${p + 1} · ${g.nome.slice(0, 70)} · ${g.itens.length} ${g.itens.length === 1 ? "item" : "itens"}${r.lote ? " · Nota " + item.nota : ""}${categoria ? "" : " · falta categoria"}`,
+    );
+  }
+  if (precisaCategoria)
+    linhas.push(
+      "*Categorias*",
+      ...r.categorias.map((c, i) => "C" + (i + 1) + " · " + c.nome),
+    );
+  linhas.push(
+    "*Etapas*",
+    ...r.etapas.map((e, i) => "E" + (i + 1) + " · " + e.nome),
+  );
+  linhas.push(
+    "Responda com os códigos dos grupos e etapas na mesma mensagem. Exemplo fictício: G2 E3, G4 E5." +
+      (precisaCategoria
+        ? " Se faltar categoria, inclua o código dela, como G2 C1 E3."
+        : "") +
+      " Para voltar, digite *resumo*.",
+  );
+  let bloco = "";
+  for (const linha of linhas) {
+    if (bloco.length + linha.length > 3600) {
+      await texto(to, bloco);
+      bloco = "";
+    }
+    bloco += (bloco ? "\n" : "") + linha;
+  }
+  await texto(to, bloco);
+}
 function porCodigo(r: Revisao, t: string): Plano | undefined {
+  if (/^g\d+\s+[ce]/.test(t)) {
+    const gs = grupos(r);
+    return {
+      mudancas: t.split(/\s*[,;\n]\s*/).map((par) => {
+        const m = par.match(/^g(\d+)\s+(?:c(\d+)\s*)?(?:e(\d+))?$/);
+        if (!m || !gs[+m[1] - 1]) throw Error();
+        const itens = gs[+m[1] - 1].itens;
+        if (!m[2] && !r.categorias[r.itens[itens[0] - 1].categoria - 1])
+          throw Error();
+        return {
+          itens,
+          categoria: m[2] ? +m[2] : undefined,
+          etapa: m[3] ? +m[3] : undefined,
+        };
+      }),
+    };
+  }
   const a = t.match(/^(todos|pendentes|g\d+|i[\d,]+) +c(\d+)(?: +e(\d+))?$/);
   if (!a) return;
   const itens = a[1].startsWith("g")
@@ -274,14 +346,25 @@ export async function responder(
     else await obsoleto();
     return;
   }
+  if (t === "lista" && duvidas(r).length) {
+    await lista(to, r, cabecalho(r));
+    return;
+  }
+  if ((/^formul[aá]rio$/.test(t) || t === "revisar") && duvidas(r).length) {
+    await resumo(to, r);
+    return;
+  }
   if (t === "grupos") {
     await mostrarGrupos(to, r);
     return;
   }
   let guiado: Plano | undefined;
   if (m.replyId?.startsWith(prefixo) && /^guia-\d+-\d+(-\d+)?$/.test(t)) {
-    guiado = await guiar(to, r, t);
-    if (!guiado) return;
+    guiado = escolhaAntiga(r, t);
+    if (!guiado) {
+      await resumo(to, r);
+      return;
+    }
   }
   if (m.replyId === prefixo + "ok") {
     if (!(await valido(to, r))) {
@@ -303,7 +386,7 @@ export async function responder(
   }
   if (t === "corrigir") {
     await sendButtons(to, ajuda, [
-      botao(r, "formulário", "Abrir formulário"),
+      botao(r, "editar", "Editar dados"),
       botao(r, "itens", "Ver produtos"),
       botao(r, "site", "Revisão no site"),
     ]);
@@ -313,7 +396,7 @@ export async function responder(
     await catalogo(to, r);
     return;
   }
-  if (/^formul[aá]rio$/.test(t)) {
+  if (t === "editar" || /^formul[aá]rio$/.test(t)) {
     if (process.env.WHATSAPP_REVISAO_FLOW_ID)
       try {
         await formulario(to, r);
@@ -413,10 +496,6 @@ export async function responder(
   novo = renovar(novo);
   if (!(await salvar(novo))) {
     await obsoleto();
-    return;
-  }
-  if (guiado && duvidas(novo).length) {
-    await guiar(to, novo, "guia-0-0");
     return;
   }
   const alterados = r.itens.flatMap((i, p) =>

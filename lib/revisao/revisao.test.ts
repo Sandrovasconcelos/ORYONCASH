@@ -7,7 +7,7 @@ import {
   type IncomingMessage,
 } from "@/lib/whatsapp/parse";
 import { saveSession, type Session } from "@/lib/whatsapp/session";
-import { sendButtons } from "@/lib/whatsapp/messages";
+import { sendButtons, sendText } from "@/lib/whatsapp/messages";
 import { chamarGemini } from "@/lib/gemini/chamarGemini";
 import { POST } from "@/app/api/revisao-nota/route";
 import { sendWhatsAppMessage } from "@/lib/whatsapp/graph";
@@ -225,25 +225,12 @@ it("retoma uma nota antiga sem reenviar o PDF e agrupa quando a IA está indispo
   const novo = dados.revisao as Revisao;
   expect(estado).toBe(ESTADO);
   expect(grupos(novo).map((x) => x.itens.length)).toEqual([100, 14]);
-  const [, body, botoes] = vi.mocked(sendButtons).mock.calls.at(-1)!;
-  expect(body).toContain("100 de 114");
+  const body = vi.mocked(sendText).mock.calls.at(-1)![1];
   expect(body).toContain("ARAME RECOZIDO");
-  expect(body).not.toMatch(/tabela|Sem categoria|G1/);
-  expect(botoes[0].title).toBe("Revisar agora");
-  expect(body.length).toBeLessThan(1024);
-  expect(botoes.some((b) => b.title === "Confirmar tudo")).toBe(false);
+  expect(body).not.toMatch(/tabela|Sem categoria|Mais opções/);
   await responder(
     { ...s, dados_coletados: dados },
-    { ...msg, replyId: botoes[0].id },
-  );
-  expect(sendWhatsAppMessage).toHaveBeenCalledWith(
-    expect.objectContaining({
-      interactive: expect.objectContaining({ type: "list" }),
-    }),
-  );
-  await responder(
-    { ...s, dados_coletados: dados },
-    { ...msg, replyId: botoes[0].id + "-2" },
+    { ...msg, replyId: "rev:" + novo.versao + ":guia-0-0-2" },
   );
   const fim = vi.mocked(substituir).mock.calls.at(-1)![2].revisao as Revisao;
   expect(fim.itens[113].etapa).toBe(2);
@@ -261,15 +248,146 @@ it("preserva as sugestões válidas quando há um índice inválido ou duplicado
   const novo = vi.mocked(saveSession).mock.calls.at(-1)![2]!.revisao as Revisao;
   expect(novo.itens.map((i) => i.etapa)).toEqual([1, 0, 2]);
 });
-it("lista no máximo dez opções mesmo com navegação e pulo", async () => {
-  r.itens.forEach((i) => (i.etapa = 0));
-  r.etapas = Array.from({ length: 34 }, (_, p) => ({
-    id: String(p),
-    nome: "Etapa " + p,
-  }));
-  await responder(s, { ...msg, replyId: "rev:" + r.versao + ":guia-0-1" });
-  const payload = vi.mocked(sendWhatsAppMessage).mock.calls.at(-1)![0] as {
-    interactive: { action: { sections: { rows: unknown[] }[] } };
-  };
-  expect(payload.interactive.action.sections[0].rows.length).toBe(10);
+describe("114 itens, 9 grupos pendentes", () => {
+  beforeEach(() => {
+    r.itens = Array.from({ length: 114 }, (_, p) => ({
+      ...r.itens[0],
+      descricao: "Produto " + Math.floor(p / 2),
+      etapa: p < 18 ? 0 : 1,
+    }));
+    r.etapas = Array.from({ length: 34 }, (_, i) => ({
+      id: String(i + 1),
+      nome: "Etapa " + (i + 1),
+    }));
+    vi.clearAllMocks();
+  });
+  it("falha de envio deixa todas as etapas em texto sem alterar o rascunho", async () => {
+    vi.stubEnv("WHATSAPP_LOTE_FLOW_ID", "456");
+    try {
+      vi.mocked(sendWhatsAppMessage).mockRejectedValueOnce(Error("offline"));
+      await responder(s, { ...msg, text: "resumo" });
+      expect(vi.mocked(sendText).mock.calls[0][1]).toContain("E34 · Etapa 34");
+      expect(substituir).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("revisa nove grupos de uma vez no formulário sem gravar despesa", async () => {
+    const respostas = Object.fromEntries(
+      Array.from({ length: 9 }, (_, i) => ["e" + i, "34"]),
+    );
+    await responder(s, {
+      ...msg,
+      replyId: "rev:flow",
+      flow: JSON.stringify({ flow_token: "lote:" + r.versao, ...respostas }),
+    });
+    const [, estado, dados] = vi.mocked(substituir).mock.calls[0];
+    expect(estado).toBe(ESTADO);
+    expect((dados.revisao as Revisao).itens).toEqual(
+      r.itens.map((i, p) => (p < 18 ? { ...i, etapa: 34 } : i)),
+    );
+    expect(vi.mocked(sendButtons).mock.calls.at(-1)![2][0].title).toBe(
+      "Confirmar tudo",
+    );
+  });
+  it("não sobrescreve os grupos prontos pelo formulário de pendências", async () => {
+    for (const alvo of ["todos", "10"])
+      await responder(s, {
+        ...msg,
+        replyId: "rev:flow",
+        flow: JSON.stringify({
+          flow_token: "grupo:" + r.versao,
+          alvo,
+          etapa: "34",
+        }),
+      });
+    expect(substituir).not.toHaveBeenCalled();
+  });
+  it("abre o Flow publicado pelo botão antigo, sem limitar as etapas", async () => {
+    vi.stubEnv("WHATSAPP_REVISAO_FLOW_ID", "123");
+    try {
+      await responder(s, { ...msg, replyId: "rev:" + r.versao + ":guia-0-1" });
+      expect(sendWhatsAppMessage).toHaveBeenCalledOnce();
+      expect(
+        JSON.stringify(vi.mocked(sendWhatsAppMessage).mock.calls[0]),
+      ).toContain("Etapa 34");
+      expect(substituir).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("mostra nove grupos e todas as etapas e aplica apenas as respostas à versão correta", async () => {
+    vi.stubEnv("WHATSAPP_LOTE_FLOW_ID", "456");
+    try {
+      await responder(s, { ...msg, text: "resumo" });
+      const request = JSON.parse(
+        JSON.stringify(vi.mocked(sendWhatsAppMessage).mock.calls[0][0]),
+      ).interactive;
+      expect(request.type).toBe("flow");
+      const {
+        flow_token,
+        flow_action_payload: { data },
+      } = request.action.parameters;
+      expect(data.etapas).toHaveLength(34);
+      expect(data.mostrar8).toBe(true);
+      expect(data.mostrar9).toBe(false);
+      expect(substituir).not.toHaveBeenCalled();
+      const enviar = (x: object) =>
+        responder(s, {
+          ...msg,
+          replyId: "rev:flow",
+          flow: JSON.stringify({ flow_token, ...x }),
+        });
+      for (const erro of [
+        { flow_token: "lote:antigo", e1: "1" },
+        { e9: "2" },
+        { e1: "35" },
+        { c0: "2" },
+        { e1: "" },
+      ])
+        await enviar(erro);
+      expect(substituir).not.toHaveBeenCalled();
+      expect(await enviar({ e0: "34", e8: "3", e1: "" })).toBeUndefined();
+      expect(substituir).toHaveBeenCalledOnce();
+      const [, estado, dados] = vi.mocked(substituir).mock.calls[0];
+      expect(estado).toBe(ESTADO);
+      const novo = dados.revisao as Revisao;
+      expect(novo.itens).toEqual(
+        r.itens.map((i, p) => ({
+          ...i,
+          etapa: p < 2 ? 34 : p === 16 || p === 17 ? 3 : i.etapa,
+        })),
+      );
+      expect(novo.total).toBe(r.total);
+      expect(chamarGemini).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("aceita os nove grupos por texto e para antes de gravar a despesa", async () => {
+    await responder(s, { ...msg, text: "lista" });
+    expect(vi.mocked(sendText).mock.calls[0][1]).toContain("E34 · Etapa 34");
+    expect(substituir).not.toHaveBeenCalled();
+    await responder(s, { ...msg, text: "G1 E34, G1 E2" });
+    expect(substituir).not.toHaveBeenCalled();
+    expect(
+      await responder(s, {
+        ...msg,
+        text: Array.from({ length: 9 }, (_, i) => "G" + (i + 1) + " E34").join(
+          ", ",
+        ),
+      }),
+    ).toBeUndefined();
+    const [, estado, dados] = vi.mocked(substituir).mock.calls[0];
+    expect(estado).toBe(ESTADO);
+    expect(
+      (dados.revisao as Revisao).itens
+        .slice(0, 18)
+        .every((i) => i.etapa === 34),
+    ).toBe(true);
+    expect(vi.mocked(sendButtons).mock.calls.at(-1)![2][0].title).toBe(
+      "Confirmar tudo",
+    );
+    expect(chamarGemini).not.toHaveBeenCalled();
+  });
 });
