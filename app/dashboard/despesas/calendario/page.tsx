@@ -1,3 +1,14 @@
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  List,
+  TrendingUp,
+} from "lucide-react";
+import { ObraTopo } from "../../obra-topo";
+import { formatRegistroBrasil } from "@/lib/format-date";
+import css from "./calendario.module.css";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatBRL } from "@/lib/conversation/format";
@@ -34,7 +45,10 @@ export default async function CalendarioGastosPage({
   const supabase = createAdminClient();
 
   const hoje = hojeNoBrasil();
-  const mesParam = params.mes && /^\d{4}-\d{2}$/.test(params.mes) ? params.mes : hoje.slice(0, 7);
+  const mesParam =
+    params.mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.mes)
+      ? params.mes
+      : hoje.slice(0, 7);
   const [anoStr, mesStr] = mesParam.split("-");
   const ano = Number(anoStr);
   const mesIndex0 = Number(mesStr) - 1;
@@ -48,11 +62,17 @@ export default async function CalendarioGastosPage({
   const chaveMesSeguinte = `${mesSeguinte.getUTCFullYear()}-${String(mesSeguinte.getUTCMonth() + 1).padStart(2, "0")}`;
 
   const [{ data: obras }, despesasQuery] = await Promise.all([
-    supabase.from("obras").select("id, nome").is("deleted_at", null).order("nome"),
+    supabase
+      .from("obras")
+      .select("id, nome")
+      .is("deleted_at", null)
+      .order("nome"),
     (async () => {
       let query = supabase
         .from("despesas")
-        .select("id, data, valor, descricao, obras(nome), categorias(nome)")
+        .select(
+          "id, data, created_at, valor, descricao, obras(nome), categorias(nome)",
+        )
         .is("deleted_at", null)
         .gte("data", primeiroDia)
         .lte("data", ultimoDia);
@@ -70,16 +90,21 @@ export default async function CalendarioGastosPage({
     const lista = despesasPorDia[d.data] ?? [];
     lista.push({
       id: d.id,
+      registro: formatRegistroBrasil(d.created_at),
       descricao: d.descricao,
       valor: Number(d.valor),
       obraNome: (d as { obras?: { nome: string } | null }).obras?.nome ?? null,
-      categoriaNome: (d as { categorias?: { nome: string } | null }).categorias?.nome ?? null,
+      categoriaNome:
+        (d as { categorias?: { nome: string } | null }).categorias?.nome ??
+        null,
     });
     despesasPorDia[d.data] = lista;
   }
 
   const totalMes = Object.values(totalPorDia).reduce((soma, v) => soma + v, 0);
-  const diaComMaisGasto = Object.entries(totalPorDia).sort((a, b) => b[1] - a[1])[0];
+  const diaComMaisGasto = Object.entries(totalPorDia).sort(
+    (a, b) => b[1] - a[1],
+  )[0];
 
   const totalDias = ultimoDiaDoMes(ano, mesIndex0);
   const primeiroDiaSemana = new Date(Date.UTC(ano, mesIndex0, 1)).getUTCDay();
@@ -99,86 +124,94 @@ export default async function CalendarioGastosPage({
     return `/dashboard/despesas/calendario?${sp.toString()}`;
   };
 
+  const filtros = new URLSearchParams({
+    dataInicio: primeiroDia,
+    dataFim: ultimoDia,
+  });
+  if (params.obra) filtros.set("obra", params.obra);
+  const parcial = despesas.length >= 1000;
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3 rounded-card border border-brand-gray-300/60 bg-white p-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-black text-brand-black">Calendário de gastos</h1>
-          <p className="mt-1 text-sm text-brand-gray-600">
-            Quanto mais vermelho o dia, maior foi o gasto — quanto mais laranja, menor.
-          </p>
-        </div>
-        <Link
-          href="/dashboard/despesas"
-          className="shrink-0 rounded-brand-sm border border-brand-gray-300 bg-white px-4 py-2 text-sm font-semibold text-brand-gray-700 hover:border-brand-red/40 hover:text-brand-red"
-        >
-          Ver lançamentos
-        </Link>
-      </div>
-
-      <div className="flex flex-col gap-3 rounded-card border border-brand-gray-300/60 bg-white p-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            href={linkComMes(chaveMesAnterior)}
-            className="flex h-9 w-9 items-center justify-center rounded-brand-sm border border-brand-gray-300 text-brand-gray-600 hover:border-brand-red/40 hover:text-brand-red"
-            aria-label="Mês anterior"
-          >
-            ←
+    <div className={css.pagina}>
+      <ObraTopo
+        obras={obras ?? []}
+        atual={params.obra ?? ""}
+        mes={mesParam}
+        calendario
+      />
+      <div className={css.topo}>
+        <h1>Calendário de gastos</h1>
+        <div className={css.acoes}>
+          <Link href={`/dashboard/despesas?${filtros}`}>
+            <List size={17} />
+            Lançamentos
           </Link>
-          <h2 className="w-48 text-center text-lg font-extrabold text-brand-black">
+          <Link href={`/dashboard/despesas/relatorio?${filtros}`}>
+            <Download size={16} />
+            Relatório
+          </Link>
+        </div>
+      </div>
+      <div className={css.painel}>
+        <nav className={css.mes} aria-label="Navegar pelos meses">
+          <Link aria-label="Mês anterior" href={linkComMes(chaveMesAnterior)}>
+            <ChevronLeft />
+          </Link>
+          <h2>
             {NOMES_MES[mesIndex0]} de {ano}
           </h2>
-          <Link
-            href={linkComMes(chaveMesSeguinte)}
-            className="flex h-9 w-9 items-center justify-center rounded-brand-sm border border-brand-gray-300 text-brand-gray-600 hover:border-brand-red/40 hover:text-brand-red"
-            aria-label="Próximo mês"
-          >
-            →
+          <Link aria-label="Próximo mês" href={linkComMes(chaveMesSeguinte)}>
+            <ChevronRight />
           </Link>
-        </div>
-
-        <form className="flex items-end gap-3">
-          <input type="hidden" name="mes" value={mesParam} />
-          <label className="flex flex-col gap-1 text-xs font-semibold text-brand-gray-500">
-            Obra
-            <select
-              name="obra"
-              defaultValue={params.obra ?? ""}
-              className="rounded-brand-sm border border-brand-gray-300 bg-transparent px-3 py-2 text-sm font-normal text-brand-black outline-none focus:border-brand-red"
-            >
-              <option value="">Todas as obras</option>
-              {(obras ?? []).map((obra) => (
-                <option key={obra.id} value={obra.id}>
-                  {obra.nome}
-                </option>
-              ))}
-            </select>
-          </label>
-        </form>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-card border border-brand-gray-300/60 bg-white p-4 shadow-card">
-          <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-brand-gray-500">Total no mês</p>
-          <p className="mt-1 text-xl font-extrabold text-brand-black">{formatBRL(totalMes)}</p>
-        </div>
-        <div className="rounded-card border border-brand-gray-300/60 bg-white p-4 shadow-card">
-          <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-brand-gray-500">Dia com mais gasto</p>
-          <p className="mt-1 text-xl font-extrabold text-brand-black">
-            {diaComMaisGasto
-              ? `${diaComMaisGasto[0].split("-")[2]}/${mesStr} — ${formatBRL(diaComMaisGasto[1])}`
-              : "—"}
+        </nav>
+        {despesasQuery.error ? (
+          <p role="alert">
+            Não foi possível carregar os gastos. Atualize a página para tentar
+            novamente.
           </p>
-        </div>
-        <div className="rounded-card border border-brand-gray-300/60 bg-white p-4 shadow-card">
-          <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-brand-gray-500">Dias com gasto</p>
-          <p className="mt-1 text-xl font-extrabold text-brand-black">
-            {Object.keys(totalPorDia).length} de {totalDias}
-          </p>
-        </div>
+        ) : (
+          <>
+            {parcial && (
+              <p role="alert">
+                A consulta retornou 1.000 lançamentos. Os valores podem estar
+                incompletos.
+              </p>
+            )}
+            <div className={css.resumo}>
+              <div>
+                <span>{parcial ? "Subtotal" : "Total do mês"} · bruto</span>
+                <strong>{formatBRL(totalMes)}</strong>
+              </div>
+              <div>
+                <span>
+                  <TrendingUp size={15} />
+                  Maior gasto
+                  {diaComMaisGasto
+                    ? " · " + diaComMaisGasto[0].slice(-2) + "/" + mesStr
+                    : ""}
+                </span>
+                <b>{diaComMaisGasto ? formatBRL(diaComMaisGasto[1]) : "—"}</b>
+              </div>
+              <div>
+                <span>
+                  <CalendarDays size={15} />
+                  Dias com gastos
+                </span>
+                <b>
+                  {Object.keys(totalPorDia).length} de {totalDias}
+                </b>
+              </div>
+            </div>
+            <CalendarioGrid
+              key={mesParam + (params.obra ?? "")}
+              obra={params.obra}
+              celulas={celulas}
+              totalPorDia={totalPorDia}
+              despesasPorDia={despesasPorDia}
+              hoje={hoje}
+            />
+          </>
+        )}
       </div>
-
-      <CalendarioGrid celulas={celulas} totalPorDia={totalPorDia} despesasPorDia={despesasPorDia} hoje={hoje} />
     </div>
   );
 }

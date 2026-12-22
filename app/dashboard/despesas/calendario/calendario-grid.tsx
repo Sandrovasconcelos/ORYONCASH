@@ -1,5 +1,6 @@
 "use client";
 
+import css from "./calendario.module.css";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { formatBRL } from "@/lib/conversation/format";
@@ -9,6 +10,7 @@ import { chaveIconeDe } from "@/lib/icones/resolver";
 
 export type DespesaDoDia = {
   id: string;
+  registro: string | null;
   descricao: string | null;
   valor: number;
   obraNome: string | null;
@@ -19,14 +21,9 @@ type Celula = { dia: number; dataISO: string } | null;
 
 const DIAS_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
-/** Interpola de laranja (baixo) pra vermelho (alto), t em [0,1]. */
-function corIntensidade(t: number): string {
-  const clamped = Math.max(0, Math.min(1, t));
-  // Laranja #f59e0b (245,158,11) -> Vermelho #dc2626 (220,38,38)
-  const r = Math.round(245 + (220 - 245) * clamped);
-  const g = Math.round(158 + (38 - 158) * clamped);
-  const b = Math.round(11 + (38 - 11) * clamped);
-  return `rgb(${r} ${g} ${b})`;
+const escala = ["#ffe9dd", "#ffcaad", "#ff9c75", "#ce3327", "#94121d"];
+function nivel(t: number) {
+  return Math.min(4, Math.floor(5 * Math.max(0, t)));
 }
 
 function formatDataBR(dataISO: string): string {
@@ -34,26 +31,29 @@ function formatDataBR(dataISO: string): string {
   return `${dia}/${mes}`;
 }
 
-/**
- * Versao curta do valor pra caber no quadradinho do dia no celular (uns 40px
- * de largura) - "R$ 39.822,58" nao cabe, "39,8k" cabe. Acima de sm o
- * quadradinho e maior e mostra o valor completo (formatBRL).
- */
-function formatCompactoBRL(valor: number): string {
-  if (valor >= 1000) {
-    const milhar = valor / 1000;
-    const casas = milhar >= 100 ? 0 : 1;
-    return `${milhar.toFixed(casas).replace(".", ",")}k`;
-  }
-  return Math.round(valor).toLocaleString("pt-BR");
+function formatCompactoBRL(valor: number) {
+  if (valor >= 999500)
+    return (
+      (valor / 1000000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) +
+      "M"
+    );
+  if (valor >= 999.5)
+    return (
+      (valor / 1000).toLocaleString("pt-BR", {
+        maximumFractionDigits: valor < 100000 ? 1 : 0,
+      }) + "k"
+    );
+  return valor > 0 && valor < 1 ? "<1" : Math.round(valor).toString();
 }
 
 export function CalendarioGrid({
+  obra,
   celulas,
   totalPorDia,
   despesasPorDia,
   hoje,
 }: {
+  obra?: string;
   celulas: Celula[];
   totalPorDia: Record<string, number>;
   despesasPorDia: Record<string, DespesaDoDia[]>;
@@ -65,46 +65,51 @@ export function CalendarioGrid({
   const intensidadePorDia = useMemo(() => {
     const valores = new Map<string, number>();
     if (metrica === "valor") {
-      for (const [dia, total] of Object.entries(totalPorDia)) valores.set(dia, total);
+      for (const [dia, total] of Object.entries(totalPorDia))
+        valores.set(dia, total);
     } else {
-      for (const [dia, lista] of Object.entries(despesasPorDia)) valores.set(dia, lista.length);
+      for (const [dia, lista] of Object.entries(despesasPorDia))
+        valores.set(dia, lista.length);
     }
     const maior = Math.max(0, ...valores.values());
     return { valores, maior };
   }, [metrica, totalPorDia, despesasPorDia]);
 
-  const despesasDoDiaSelecionado = diaSelecionado ? despesasPorDia[diaSelecionado] ?? [] : [];
-  const totalDoDiaSelecionado = diaSelecionado ? totalPorDia[diaSelecionado] ?? 0 : 0;
+  const despesasDoDiaSelecionado = diaSelecionado
+    ? (despesasPorDia[diaSelecionado] ?? [])
+    : [];
+  const totalDoDiaSelecionado = diaSelecionado
+    ? (totalPorDia[diaSelecionado] ?? 0)
+    : 0;
 
   return (
-    <div className="rounded-card border border-brand-gray-300/60 bg-white p-5 shadow-card">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-brand-gray-500">
-          Clique num dia pra ver os lançamentos. Passe o mouse pra prévia rápida.
-        </p>
-        <div className="flex items-center gap-1 rounded-full bg-brand-gray-100 p-1 text-[11px] font-bold">
+    <div className={css.grade}>
+      <div className={css.controle}>
+        <div className={css.metrica}>
           <button
-            type="button"
+            aria-pressed={metrica === "valor"}
             onClick={() => setMetrica("valor")}
-            className={`rounded-full px-3 py-1 transition ${
-              metrica === "valor" ? "bg-brand-black text-white" : "text-brand-gray-600 hover:text-brand-black"
-            }`}
           >
-            Por valor (R$)
+            Valor (R$)
           </button>
           <button
-            type="button"
+            aria-pressed={metrica === "quantidade"}
             onClick={() => setMetrica("quantidade")}
-            className={`rounded-full px-3 py-1 transition ${
-              metrica === "quantidade" ? "bg-brand-black text-white" : "text-brand-gray-600 hover:text-brand-black"
-            }`}
           >
-            Por nº de lançamentos
+            Quantidade
           </button>
         </div>
+        <div className={css.legenda}>
+          Menos{" "}
+          <span>
+            {escala.map((c) => (
+              <i key={c} style={{ backgroundColor: c }} />
+            ))}
+          </span>{" "}
+          Mais
+        </div>
       </div>
-
-      <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold uppercase tracking-[0.06em] text-brand-gray-500">
+      <div className={css.semana}>
         {DIAS_SEMANA.map((d) => (
           <div key={d} className="py-1">
             {d}
@@ -112,18 +117,24 @@ export function CalendarioGrid({
         ))}
       </div>
 
-      <div className="mt-1.5 grid grid-cols-7 gap-1 sm:gap-1.5">
+      <div className={css.dias}>
         {celulas.map((celula, index) => {
           if (!celula) return <div key={`vazio-${index}`} />;
 
           const totalDia = totalPorDia[celula.dataISO] ?? 0;
           const lancamentosDia = despesasPorDia[celula.dataISO] ?? [];
-          const temGasto = totalDia > 0;
-          const valorIntensidade = intensidadePorDia.valores.get(celula.dataISO) ?? 0;
-          const intensidade = intensidadePorDia.maior > 0 ? valorIntensidade / intensidadePorDia.maior : 0;
+          const temGasto = lancamentosDia.length > 0;
+          const valorIntensidade =
+            intensidadePorDia.valores.get(celula.dataISO) ?? 0;
+          const intensidade =
+            intensidadePorDia.maior > 0
+              ? valorIntensidade / intensidadePorDia.maior
+              : 0;
           const isHoje = celula.dataISO === hoje;
 
-          const topLancamentos = [...lancamentosDia].sort((a, b) => b.valor - a.valor).slice(0, 3);
+          const topLancamentos = [...lancamentosDia]
+            .sort((a, b) => b.valor - a.valor)
+            .slice(0, 3);
 
           return (
             <div key={celula.dataISO} className="group relative">
@@ -136,50 +147,67 @@ export function CalendarioGrid({
                     ? `${celula.dia}: ${formatBRL(totalDia)} em ${lancamentosDia.length} lançamento(s)`
                     : `${celula.dia}: sem gastos`
                 }
-                className={`flex aspect-square w-full flex-col justify-between overflow-hidden rounded-brand-sm border p-1 text-left transition hover:brightness-95 disabled:cursor-default sm:p-2 ${
-                  isHoje ? "border-brand-black" : "border-black/5"
-                }`}
-                style={temGasto ? { backgroundColor: corIntensidade(intensidade) } : undefined}
+                aria-current={isHoje ? "date" : undefined}
+                className={css.dia}
+                style={
+                  temGasto
+                    ? {
+                        backgroundColor: escala[nivel(intensidade)],
+                        color: nivel(intensidade) >= 3 ? "white" : "#491910",
+                      }
+                    : undefined
+                }
               >
-                <span className="flex items-center justify-between gap-0.5">
-                  <span
-                    className={`text-[10px] font-bold sm:text-xs ${temGasto ? "text-white drop-shadow-sm" : "text-brand-gray-600"}`}
-                  >
-                    {celula.dia}
-                  </span>
-                  {lancamentosDia.length > 1 && (
-                    <span className="hidden shrink-0 rounded-full bg-black/20 px-1.5 py-0.5 text-[9px] font-extrabold text-white sm:inline-block">
-                      {lancamentosDia.length}
-                    </span>
-                  )}
-                </span>
+                <span>{celula.dia}</span>
                 {temGasto && (
-                  <span
-                    className="truncate text-right font-extrabold leading-none text-white drop-shadow-sm text-[8.5px] sm:text-[10px] sm:leading-tight"
-                    title={formatBRL(totalDia)}
-                  >
-                    <span className="sm:hidden">{formatCompactoBRL(totalDia)}</span>
-                    <span className="hidden sm:inline">{formatBRL(totalDia)}</span>
-                  </span>
+                  <b title={formatBRL(totalDia)}>
+                    {metrica === "quantidade" ? (
+                      lancamentosDia.length
+                    ) : (
+                      <>
+                        <span className={css.curto}>
+                          {formatCompactoBRL(totalDia)}
+                        </span>
+                        <span className={css.longo}>{formatBRL(totalDia)}</span>
+                      </>
+                    )}
+                  </b>
                 )}
               </button>
 
               {temGasto && (
-                <div className="pointer-events-none absolute left-1/2 top-full z-20 mt-1.5 hidden w-56 -translate-x-1/2 rounded-brand-sm border border-brand-gray-300/60 bg-white p-3 text-left opacity-0 shadow-brand-md transition-opacity duration-150 group-hover:opacity-100 sm:block">
+                <div
+                  style={{
+                    left: index % 7 < 2 ? 0 : undefined,
+                    right: index % 7 > 4 ? 0 : undefined,
+                  }}
+                  className="pointer-events-none absolute top-full z-20 mt-1.5 hidden w-56 rounded-brand-sm border border-brand-gray-300/60 bg-white p-3 text-left opacity-0 shadow-brand-md transition-opacity duration-150 group-hover:opacity-100 lg:block"
+                >
                   <p className="text-[10px] font-extrabold uppercase tracking-[0.06em] text-brand-gray-500">
                     {formatDataBR(celula.dataISO)} · {formatBRL(totalDia)}
                   </p>
                   <ul className="mt-1.5 flex flex-col gap-1">
                     {topLancamentos.map((d) => (
-                      <li key={d.id} className="flex items-center justify-between gap-2 text-[11px] text-brand-gray-700">
-                        <span className="truncate">{d.obraNome ?? d.categoriaNome ?? d.descricao ?? "Sem descrição"}</span>
-                        <span className="shrink-0 font-bold text-brand-black">{formatBRL(d.valor)}</span>
+                      <li
+                        key={d.id}
+                        className="flex items-center justify-between gap-2 text-[11px] text-brand-gray-700"
+                      >
+                        <span className="truncate">
+                          {d.obraNome ??
+                            d.categoriaNome ??
+                            d.descricao ??
+                            "Sem descrição"}
+                        </span>
+                        <span className="shrink-0 font-bold text-brand-black">
+                          {formatBRL(d.valor)}
+                        </span>
                       </li>
                     ))}
                   </ul>
                   {lancamentosDia.length > topLancamentos.length && (
                     <p className="mt-1 text-[10px] text-brand-gray-500">
-                      +{lancamentosDia.length - topLancamentos.length} lançamento(s)
+                      +{lancamentosDia.length - topLancamentos.length}{" "}
+                      lançamento(s)
                     </p>
                   )}
                 </div>
@@ -189,29 +217,32 @@ export function CalendarioGrid({
         })}
       </div>
 
-      <div className="mt-4 flex items-center justify-end gap-2 text-[10px] font-bold text-brand-gray-500">
-        <span>Menos</span>
-        <span className="flex h-3 w-24 overflow-hidden rounded-full">
-          {Array.from({ length: 12 }).map((_, i) => (
-            <span key={i} className="flex-1" style={{ backgroundColor: corIntensidade(i / 11) }} />
-          ))}
-        </span>
-        <span>Mais</span>
-      </div>
-
+      <p className={css.ajuda}>
+        {!Object.keys(despesasPorDia).length
+          ? "Nenhum lançamento neste mês."
+          : "Toque em um dia colorido para ver os lançamentos."}
+        {metrica === "valor" &&
+          Object.values(totalPorDia).some((v) => v >= 999.5) && (
+            <span className={css.curto}> k = mil · M = milhão</span>
+          )}
+      </p>
       <AppModal
         open={diaSelecionado !== null}
         onClose={() => setDiaSelecionado(null)}
         eyebrow="Gastos do dia"
-        title={diaSelecionado ? `${formatDataBR(diaSelecionado)} — ${formatBRL(totalDoDiaSelecionado)}` : ""}
+        title={
+          diaSelecionado
+            ? `${formatDataBR(diaSelecionado)} — ${formatBRL(totalDoDiaSelecionado)}`
+            : ""
+        }
         description={`${despesasDoDiaSelecionado.length} lançamento(s)`}
         footer={
           diaSelecionado && (
             <Link
-              href={`/dashboard/despesas?data=${diaSelecionado}`}
+              href={`/dashboard/despesas?data=${diaSelecionado}${obra ? "&obra=" + encodeURIComponent(obra) : ""}`}
               className="oc-button oc-button-primary w-full text-center sm:w-auto"
             >
-              Ver e editar na tela de Lançamentos
+              Ver lançamentos do dia
             </Link>
           )
         }
@@ -221,15 +252,33 @@ export function CalendarioGrid({
             .slice()
             .sort((a, b) => b.valor - a.valor)
             .map((d) => (
-              <li key={d.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <IconeTile chave={chaveIconeDe(d.descricao, d.categoriaNome)} tamanho={36} />
+              <li
+                key={d.id}
+                className="flex items-center justify-between gap-3 py-2.5 text-sm"
+              >
+                <IconeTile
+                  chave={chaveIconeDe(d.descricao, d.categoriaNome)}
+                  tamanho={36}
+                />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold text-brand-black">
-                    {d.obraNome ?? "Sem obra"} · {d.categoriaNome ?? "Sem categoria"}
+                    {d.obraNome ?? "Sem obra"} ·{" "}
+                    {d.categoriaNome ?? "Sem categoria"}
                   </p>
-                  {d.descricao && <p className="truncate text-xs text-brand-gray-500">{d.descricao}</p>}
+                  {d.descricao && (
+                    <p className="truncate text-xs text-brand-gray-500">
+                      {d.descricao}
+                    </p>
+                  )}
+                  {d.registro && (
+                    <p className="text-xs text-gray-600">
+                      Lançado em {d.registro}
+                    </p>
+                  )}
                 </div>
-                <span className="shrink-0 font-extrabold text-brand-black">{formatBRL(d.valor)}</span>
+                <span className="shrink-0 font-extrabold text-brand-black">
+                  {formatBRL(d.valor)}
+                </span>
               </li>
             ))}
         </ul>

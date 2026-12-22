@@ -6,8 +6,8 @@ import { Building2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 const subscribe = () => () => {};
-export function ObraTopo({obras, atual, filtros, mes}: {
-  obras: {id:string; nome:string}[]; atual:string; filtros?: string; mes?: string;
+export function ObraTopo({obras, atual, filtros, mes, calendario}: {
+  obras: {id:string; nome:string}[]; atual:string; filtros?: string; mes?: string; calendario?: boolean;
 }) {
   const router = useRouter();
   const alvo = useSyncExternalStore(subscribe, () => document.getElementById("obra-topo"), () => null);
@@ -21,9 +21,9 @@ export function ObraTopo({obras, atual, filtros, mes}: {
         p.delete("pagina");
         p.delete("etapa");
         if (e.target.value) p.set("obra", e.target.value); else p.delete("obra");
-        router.push((lista ? "/dashboard/despesas?" : "/dashboard?") + p);
+        router.push((calendario ? "/dashboard/despesas/calendario?" : lista ? "/dashboard/despesas?" : "/dashboard?") + p);
       }}>
-      {lista && <option value="">Todas as obras</option>}
+      {(lista || calendario) && <option value="">Todas as obras</option>}
       {obras.map(o => <option key={o.id} value={o.id}>{o.nome}</option>)}
     </select>
   </label>;

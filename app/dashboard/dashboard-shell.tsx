@@ -118,7 +118,7 @@ export function DashboardShell({ children, usuario }: { children: React.ReactNod
   const meta = getPageMeta(pathname);
   const action = getPrimaryAction(pathname);
 
-  const financeiro = pathname === "/dashboard" || pathname === "/dashboard/despesas";
+  const financeiro = pathname === "/dashboard" || pathname === "/dashboard/despesas" || pathname === "/dashboard/despesas/calendario";
   return (
     <div className="oc-shell flex min-h-screen min-w-0 flex-1 flex-col lg:flex-row print:block">
       <div className="shrink-0 print:hidden"><Sidebar mini={mini} usuario={usuario}/></div>
