@@ -1,3 +1,4 @@
+import { sendWhatsAppMessage } from "@/lib/whatsapp/graph";
 import { randomUUID } from "node:crypto";
 import { sendButtons, sendText } from "@/lib/whatsapp/messages";
 import { saveSession, type Session } from "@/lib/whatsapp/session";
@@ -76,8 +77,9 @@ export async function iniciar(
     })),
   };
   r = await classificar(r);
-  await saveSession(from, ESTADO, { ...dados, revisao: r });
-  await resumo(from, r);
+  const previa = prepararRevisao(r);
+  await saveSession(from, ESTADO, { ...dados, revisao: previa.revisao });
+  await resumo(from, previa);
   return true;
 }
 
@@ -137,7 +139,54 @@ async function mostrarGrupos(to: string, r: Revisao) {
     ],
   );
 }
-export async function resumo(to: string, r: Revisao, aviso = "") {
+// Guarda só o hash na mesma gravação do rascunho. O link só sai após o sucesso.
+export function prepararRevisao(r: Revisao, solicitarLink = false) {
+  const host =
+    process.env.VERCEL_ENV === "preview"
+      ? process.env.VERCEL_URL
+      : "oryoncash.vercel.app";
+  if (!host || (!solicitarLink && !duvidas(r).length))
+    return { revisao: r, url: undefined };
+  const chave = randomUUID();
+  return {
+    revisao: { ...r, acesso: hash(chave), ate: Date.now() + 900000 },
+    url: `https://${host}/revisao-nota#${chave}`,
+  };
+}
+
+async function tela(to: string, url: string) {
+  const text =
+    "Ou abra a *tela temporária* para ver os produtos de cada grupo e editar itens separados. Link pessoal por 15 minutos. Não encaminhe.";
+  try {
+    await sendWhatsAppMessage({
+      to,
+      type: "interactive",
+      interactive: {
+        type: "cta_url",
+        body: { text },
+        action: {
+          name: "cta_url",
+          parameters: { display_text: "Tela temporária", url },
+        },
+      },
+    });
+  } catch {
+    await texto(to, text + "\n" + url);
+  }
+}
+
+export async function resumo(
+  to: string,
+  previa: ReturnType<typeof prepararRevisao>,
+  aviso = "",
+) {
+  await resumoWhatsApp(to, previa.revisao, aviso);
+  if (previa.url)
+    await tela(to, previa.url).catch(() =>
+      console.warn("Falha ao enviar acesso à revisão temporária."),
+    );
+}
+async function resumoWhatsApp(to: string, r: Revisao, aviso = "") {
   const fila = duvidas(r),
     falta = fila.reduce((a, g) => a + g.itens.length, 0);
   const corpo = [cabecalho(r), aviso].filter(Boolean);
@@ -146,8 +195,7 @@ export async function resumo(to: string, r: Revisao, aviso = "") {
       `*Revise ${fila.length} ${fila.length === 1 ? "grupo" : "grupos"} · ${falta} ${falta === 1 ? "item" : "itens"}.*`,
     );
     const base = corpo.join("\n\n");
-    const dica =
-      "Você também pode enviar um áudio ou digitar *lista* para responder por números.";
+    const dica = "Também vale enviar áudio ou digitar *lista*.";
     if (process.env.WHATSAPP_LOTE_FLOW_ID && r.etapas.length) {
       try {
         await formularioLote(
@@ -157,7 +205,7 @@ export async function resumo(to: string, r: Revisao, aviso = "") {
             "\n\n" +
             (fila.length > TAMANHO_LOTE
               ? "Revise até " + TAMANHO_LOTE + " grupos por vez. "
-              : "Preencha os grupos em um só formulário. ") +
+              : "Revise os grupos aqui no WhatsApp. ") +
             dica,
         );
         return;
@@ -192,11 +240,12 @@ export async function resumo(to: string, r: Revisao, aviso = "") {
   }
   await sendButtons(
     to,
-    bloco + "\n\nPara mudar algo, envie um áudio ou toque em *Corrigir*.",
+    bloco +
+      "\n\nPara ver os produtos, digite *itens*. Para mudar algo, envie um áudio ou toque em *Corrigir*.",
     [
       botao(r, "ok", r.lote ? "Rever pagamento" : "Confirmar tudo"),
       botao(r, "corrigir", "Corrigir"),
-      botao(r, "itens", "Ver produtos"),
+      botao(r, "site", "Tela temporária"),
     ],
   );
 }
@@ -334,6 +383,11 @@ export async function responder(
   if (t === "manual") return "manual";
   const salvar = (novo: Revisao) =>
     substituir(s, ESTADO, { ...s.dados_coletados, revisao: novo });
+  const reapresentar = async () => {
+    const previa = prepararRevisao(r);
+    if (previa.url && !(await salvar(previa.revisao))) return obsoleto();
+    await resumo(to, previa);
+  };
   if (
     !r.triagem &&
     !m.flow &&
@@ -341,8 +395,8 @@ export async function responder(
     ["resumo", "listar", "pendentes", "corrigir", "revisar"].includes(t) &&
     r.itens.every((i) => !i.categoria && !i.etapa)
   ) {
-    const novo = renovar(await classificar(r));
-    if (await salvar(novo)) await resumo(to, novo);
+    const previa = prepararRevisao(renovar(await classificar(r)));
+    if (await salvar(previa.revisao)) await resumo(to, previa);
     else await obsoleto();
     return;
   }
@@ -351,7 +405,7 @@ export async function responder(
     return;
   }
   if ((/^formul[aá]rio$/.test(t) || t === "revisar") && duvidas(r).length) {
-    await resumo(to, r);
+    await reapresentar();
     return;
   }
   if (t === "grupos") {
@@ -362,7 +416,7 @@ export async function responder(
   if (m.replyId?.startsWith(prefixo) && /^guia-\d+-\d+(-\d+)?$/.test(t)) {
     guiado = escolhaAntiga(r, t);
     if (!guiado) {
-      await resumo(to, r);
+      await reapresentar();
       return;
     }
   }
@@ -381,7 +435,7 @@ export async function responder(
     return r;
   }
   if (["resumo", "listar", "confirmar", "confirmar tudo", "ok"].includes(t)) {
-    await resumo(to, r);
+    await reapresentar();
     return;
   }
   if (t === "corrigir") {
@@ -426,7 +480,7 @@ export async function responder(
           : [],
       );
     if (n < 1 || n > Math.ceil(lista.length / 10)) {
-      await resumo(to, r);
+      await reapresentar();
       return;
     }
     await texto(
@@ -439,22 +493,12 @@ export async function responder(
   }
 
   if (t === "site") {
-    const chave = randomUUID();
-    const url =
-      process.env.VERCEL_ENV === "preview"
-        ? process.env.VERCEL_URL
-        : "oryoncash.vercel.app";
-    if (
-      !url ||
-      !(await salvar({ ...r, acesso: hash(chave), ate: Date.now() + 900000 }))
-    ) {
+    const previa = prepararRevisao(r, true);
+    if (!previa.url || !(await salvar(previa.revisao))) {
       await obsoleto();
       return;
     }
-    await texto(
-      to,
-      `Link pessoal por 15 minutos. Não encaminhe. A confirmação continua aqui.\nhttps://${url}/revisao-nota#${chave}`,
-    );
+    await tela(to, previa.url);
     return;
   }
   if (m.media ? !m.media.mimeType.startsWith("audio/") : !m.flow && !t) {
@@ -494,7 +538,8 @@ export async function responder(
     return;
   }
   novo = renovar(novo);
-  if (!(await salvar(novo))) {
+  const previa = prepararRevisao(novo);
+  if (!(await salvar(previa.revisao))) {
     await obsoleto();
     return;
   }
@@ -505,7 +550,7 @@ export async function responder(
   );
   await resumo(
     to,
-    novo,
+    previa,
     novo.obra !== r.obra
       ? "Obra alterada. Revise as etapas."
       : alterados.length

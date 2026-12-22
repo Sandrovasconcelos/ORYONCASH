@@ -1,7 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { iniciar, responder } from "./conversa";
 import { aplicar, grupos, pendente, type Revisao } from "./modelo";
-import { ESTADO, substituir } from "./sessao";
+import { ESTADO, hash, substituir } from "./sessao";
 import {
   parseIncomingMessage,
   type IncomingMessage,
@@ -261,13 +261,61 @@ describe("114 itens, 9 grupos pendentes", () => {
     }));
     vi.clearAllMocks();
   });
+  function conferirAlternativas() {
+    const chamadas = vi.mocked(sendWhatsAppMessage).mock.calls;
+    expect(chamadas).toHaveLength(2);
+    const [form, link] = chamadas.map(
+      ([payload]) => JSON.parse(JSON.stringify(payload)).interactive,
+    );
+    expect(form.type).toBe("flow");
+    expect(form.action.parameters.flow_cta).toBe("Revisar no WhatsApp");
+    expect(link.type).toBe("cta_url");
+    expect(link.action.parameters.display_text).toBe("Tela temporária");
+    const url = new URL(link.action.parameters.url);
+    expect(url.pathname).toBe("/revisao-nota");
+    const novo = vi.mocked(substituir).mock.calls[0][2].revisao as Revisao;
+    expect(novo.acesso).toBe(hash(url.hash.slice(1)));
+    expect(novo.ate).toBeGreaterThan(Date.now());
+    expect(novo.ate).toBeLessThanOrEqual(Date.now() + 900000);
+    expect(novo.versao).toBe(r.versao);
+    expect(novo.itens).toEqual(r.itens);
+    expect(novo.total).toBe(r.total);
+    expect(JSON.stringify(novo)).not.toContain(url.hash.slice(1));
+  }
+  it("não envia link obsoleto quando a nota mudou em outra janela", async () => {
+    vi.mocked(substituir).mockResolvedValueOnce(false);
+    await responder(s, { ...msg, text: "resumo" });
+    expect(sendWhatsAppMessage).not.toHaveBeenCalled();
+    expect(vi.mocked(sendText).mock.calls[0][1]).toContain("revisão mudou");
+  });
+  it("oferece os dois caminhos já na escolha da obra e envia link em texto se o botão falhar", async () => {
+    vi.stubEnv("WHATSAPP_LOTE_FLOW_ID", "456");
+    try {
+      ia([]);
+      vi.mocked(sendWhatsAppMessage)
+        .mockResolvedValueOnce({})
+        .mockRejectedValueOnce(Error("CTA indisponível"));
+      await iniciar("teste", {}, "o", "Loja", 109.08, itens);
+      const salvo = vi.mocked(saveSession).mock.calls[0][2]!.revisao as Revisao;
+      const link = vi.mocked(sendText).mock.calls.at(-1)![1].split("#").at(-1)!;
+      expect(vi.mocked(sendWhatsAppMessage).mock.calls[0][0]).toMatchObject({
+        interactive: { type: "flow" },
+      });
+      expect(hash(link)).toBe(salvo.acesso);
+      expect(salvo.itens).toHaveLength(108);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("falha de envio deixa todas as etapas em texto sem alterar o rascunho", async () => {
     vi.stubEnv("WHATSAPP_LOTE_FLOW_ID", "456");
     try {
       vi.mocked(sendWhatsAppMessage).mockRejectedValueOnce(Error("offline"));
       await responder(s, { ...msg, text: "resumo" });
       expect(vi.mocked(sendText).mock.calls[0][1]).toContain("E34 · Etapa 34");
-      expect(substituir).not.toHaveBeenCalled();
+      expect(
+        (vi.mocked(substituir).mock.calls[0][2].revisao as Revisao).itens,
+      ).toEqual(r.itens);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -307,11 +355,11 @@ describe("114 itens, 9 grupos pendentes", () => {
     vi.stubEnv("WHATSAPP_REVISAO_FLOW_ID", "123");
     try {
       await responder(s, { ...msg, replyId: "rev:" + r.versao + ":guia-0-1" });
-      expect(sendWhatsAppMessage).toHaveBeenCalledOnce();
+      conferirAlternativas();
       expect(
         JSON.stringify(vi.mocked(sendWhatsAppMessage).mock.calls[0]),
       ).toContain("Etapa 34");
-      expect(substituir).not.toHaveBeenCalled();
+      expect(substituir).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllEnvs();
     }
@@ -331,7 +379,8 @@ describe("114 itens, 9 grupos pendentes", () => {
       expect(data.etapas).toHaveLength(34);
       expect(data.mostrar8).toBe(true);
       expect(data.mostrar9).toBe(false);
-      expect(substituir).not.toHaveBeenCalled();
+      conferirAlternativas();
+      vi.mocked(substituir).mockClear();
       const enviar = (x: object) =>
         responder(s, {
           ...msg,

@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aplicar, type Revisao, type Opcao } from "@/lib/revisao/modelo";
 import { ESTADO, hash, renovar, substituir } from "@/lib/revisao/sessao";
-import { resumo } from "@/lib/revisao/conversa";
+import { prepararRevisao, resumo } from "@/lib/revisao/conversa";
 import type { Session } from "@/lib/whatsapp/session";
 const falha = () => new Response(null, { status: 410 });
 export async function POST(req: Request) {
@@ -45,16 +45,17 @@ export async function POST(req: Request) {
   } catch {
     return new Response(null, { status: 400 });
   }
+  const previa = prepararRevisao(novo);
   if (
     !(await substituir(sessao, ESTADO, {
       ...sessao.dados_coletados,
-      revisao: novo,
+      revisao: previa.revisao,
     }))
   )
     return falha();
   await resumo(
     sessao.telefone,
-    novo,
+    previa,
     "Alterações do site. Confira antes de confirmar.",
   ).catch(() => {});
   return Response.json({ ok: true });
