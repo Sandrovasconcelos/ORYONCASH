@@ -1,0 +1,355 @@
+.pagina,
+.estado {
+  background: #f3f4f6;
+  color: #181a20;
+  width: 100%;
+  max-width: 680px;
+  margin: auto;
+  min-height: 100dvh;
+  font-size: 14px;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+.estado {
+  padding: 32px;
+  justify-content: center;
+  gap: 12px;
+}
+.pagina button,
+.pagina label,
+.pagina select,
+.pagina input[type="checkbox"] {
+  cursor: pointer;
+}
+.pagina button:disabled {
+  cursor: default;
+}
+.pagina button,
+.pagina label {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pagina svg {
+  flex-shrink: 0;
+}
+.topo {
+  background: #191b20;
+  color: white;
+  padding: 17px 20px 29px;
+  overflow-wrap: anywhere;
+}
+.marca {
+  display: flex;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+.marca i {
+  background: url(/oryoncash-simbolo-oficial.png) center/contain no-repeat;
+  width: 27px;
+  height: 26px;
+  margin-right: 7px;
+}
+.marca span {
+  color: #ff525a;
+}
+.marca small {
+  margin-left: auto;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.topo h1 {
+  font-weight: 650;
+  font-size: 15px;
+  white-space: pre-line;
+  margin: 16px 0 5px;
+}
+.topo p,
+.topo small,
+.total span {
+  font-size: 12px;
+  color: #dadde4;
+}
+.topo p,
+.total,
+.status,
+.status span,
+.resumo,
+.acoes,
+.campos,
+.busca,
+.linha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.total,
+.status,
+.resumo,
+.acoes {
+  justify-content: space-between;
+}
+.total {
+  margin-top: 12px;
+  border-top: 1px solid #ffffff26;
+  padding-top: 9px;
+}
+.total strong {
+  font-size: 25px;
+  letter-spacing: -0.8px;
+}
+.corpo {
+  border: 0;
+  flex: 1;
+  padding: 0 12px 16px;
+  margin-top: -17px;
+}
+.pagina nav {
+  display: flex;
+  background: #fff;
+  padding: 4px;
+  border-radius: 15px;
+  box-shadow: 0 3px 9px #181a2012;
+}
+.pagina nav button {
+  flex: 1;
+  justify-content: center;
+  font-weight: 650;
+  font-size: 13px;
+  border-radius: 11px;
+}
+.pagina nav [aria-pressed="true"],
+.primario {
+  background: #ca131c;
+  color: #fff;
+}
+.busca,
+.campos select {
+  border: 1px solid #d8dbe1;
+  background: white;
+  padding: 0 12px;
+  border-radius: 12px;
+  min-height: 46px;
+}
+.busca {
+  margin-top: 12px;
+  color: #646977;
+}
+.busca input {
+  flex: 1;
+  color: #181a20;
+  width: 100%;
+  height: 44px;
+  font-size: 16px;
+}
+.busca input::placeholder {
+  font-size: 13px;
+  color: #666c78;
+}
+.status,
+.dica {
+  padding: 0 4px;
+  font-size: 12px;
+}
+.status {
+  font-weight: 650;
+  color: #126740;
+}
+.status span[data-falta="true"],
+.descricao small[data-pendente="true"] {
+  color: #994700;
+}
+.status button,
+.vazio {
+  color: #ad0d13;
+}
+.dica {
+  color: #505563;
+  margin: 0 0 12px;
+}
+.grupo {
+  border-radius: 15px;
+  background: white;
+  border: 1px solid #dfe2e8;
+  margin-bottom: 8px;
+  box-shadow: 0 2px 4px #17191d05;
+  overflow: hidden;
+}
+.grupo[data-ativo="true"] {
+  border-color: #d01b24;
+}
+.grupo[data-ativo="true"] .linha,
+.produto[data-ativo="true"] {
+  background: #fff3f3;
+}
+.linha {
+  gap: 0;
+  align-items: stretch;
+}
+.linha label {
+  width: 42px;
+  flex: none;
+  justify-content: center;
+}
+.pagina input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  accent-color: #c31119;
+  flex: none;
+}
+.linha button,
+.pagina .produto {
+  flex: 1;
+  padding: 14px 10px 14px 0;
+  text-align: left;
+  gap: 9px;
+}
+.descricao {
+  flex: 1;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+.descricao small {
+  display: block;
+  margin-top: 4px;
+  color: #5b606b;
+  font-weight: 500;
+  font-size: 11.5px;
+}
+.linha b,
+.produto b {
+  font-size: 13px;
+  letter-spacing: -0.35px;
+  max-width: 33%;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.linha button > svg {
+  color: #666c78;
+}
+.linha [aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+.icone {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  flex: none;
+  width: 39px;
+  height: 39px;
+  background: #f6f0e8;
+}
+.icone svg {
+  width: 80%;
+  height: 80%;
+}
+.icone[data-tipo="eletrico"] {
+  background: #fff3cd;
+}
+.icone[data-tipo="hidraulico"] {
+  background: #e5f3ff;
+}
+.icone[data-tipo="ferramenta"] {
+  background: #f0ebff;
+}
+.icone[data-tipo="esgoto"],
+.icone[data-tipo="serra"] {
+  background: #def4ef;
+}
+.icone[data-tipo="tijolo"] {
+  background: #ffebe2;
+}
+.pagina .produto {
+  border-top: 1px solid #e7e9ed;
+  padding: 12px;
+  gap: 10px;
+}
+.produto .icone {
+  width: 31px;
+  height: 31px;
+}
+.produto .descricao {
+  font-weight: 550;
+}
+.rodape {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 8px 14px max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid #dfe2e8;
+  box-shadow: 0 -5px 18px #181a200b;
+  font-size: 13px;
+  font-weight: 600;
+}
+.rodape small {
+  display: block;
+  color: #595e68;
+  text-align: center;
+  margin-top: 7px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.rodape p {
+  color: #ad0d13;
+}
+.campos select {
+  flex: 1;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 500;
+}
+.campos {
+  margin-bottom: 9px;
+}
+.rodape .primario {
+  border-radius: 12px;
+  justify-content: center;
+  min-height: 48px;
+  font-weight: 700;
+  padding: 6px 10px;
+  width: 100%;
+}
+.acoes .primario {
+  width: auto;
+  flex: 1;
+}
+.acoes > button:first-child {
+  padding: 0 5px;
+}
+.rodape button:disabled {
+  color: #636771;
+}
+.rodape .primario:disabled {
+  background: #e8eaee;
+}
+@media (max-width: 369px) {
+  .corpo {
+    padding-inline: 7px;
+  }
+  .icone {
+    width: 31px;
+    height: 31px;
+  }
+  .linha button {
+    gap: 5px;
+    padding-right: 6px;
+  }
+  .descricao,
+  .linha b,
+  .pagina nav button,
+  .rodape {
+    font-size: 12px;
+  }
+  .rodape {
+    padding-inline: 8px;
+  }
+  .rodape .primario {
+    padding: 6px;
+  }
+}
