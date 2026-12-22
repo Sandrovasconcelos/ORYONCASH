@@ -78,8 +78,20 @@ export async function iniciar(
       etapa: 0,
     })),
   };
-  r = await classificar(r);
-  const previa = prepararRevisao(r);
+  const unica = dados.revisaoUnica && r.itens.length === 1;
+  const categoria = unica ? categorias.findIndex(c => c.id === dados.categoriaId) + 1 : 0;
+  const etapa = unica ? lista.findIndex(e => e.id === dados.etapaId) + 1 : 0;
+  if (!unica || (dados.descricao && (!categoria || (!etapa && categorias[categoria - 1].usa_etapa !== false)))) {
+    r = await classificar(r);
+  }
+  if (unica) {
+    r.triagem = true;
+    const item = r.itens[0];
+    if (categoria) item.categoria = categoria;
+    if (etapa) item.etapa = etapa;
+    if (categorias[item.categoria - 1]?.usa_etapa === false) item.etapa = 0;
+  }
+  const previa = prepararRevisao(r, true);
   const novos = { ...dados, revisao: previa.revisao };
   if (origem) {
     // Uma leitura lenta não pode sobrescrever um cancelamento ou outra nota.
@@ -89,7 +101,15 @@ export async function iniciar(
       .eq("updated_at", origem.updated_at!).select("telefone").maybeSingle().throwOnError();
     if (!data) return false;
   } else await saveSession(from, ESTADO, novos);
-  await resumo(from, previa);
+  if (previa.url) {
+    try {
+      await tela(from, previa.url, cabecalho(r));
+      return true;
+    } catch {
+      console.warn("Acesso temporário indisponível, usando revisão pela conversa.");
+    }
+  }
+  await resumoWhatsApp(from, r);
   return true;
 }
 
@@ -119,7 +139,7 @@ function cabecalho(r: Revisao) {
     titulo,
     "🏗️ " + r.obras[r.obra - 1].nome.slice(0, 65),
     r.conta ? "🏦 " + r.contas[r.conta - 1].nome.slice(0, 65) : "",
-    `*${r.itens.length} itens · Total ${formatBRL(r.total)}*`,
+    `*${r.itens.length} ${r.itens.length === 1 ? "item" : "itens"} · Total ${formatBRL(r.total)}*`,
     ajuste
       ? `${ajuste > 0 ? "Desconto" : "Acréscimo"} de ${formatBRL(Math.abs(ajuste) / 100)} já incluído.`
       : "",
@@ -164,9 +184,9 @@ export function prepararRevisao(r: Revisao, solicitarLink = false) {
   };
 }
 
-async function tela(to: string, url: string) {
-  const text =
-    "Ou abra a *tela temporária* para ver os produtos de cada grupo e editar itens separados. Link pessoal por 15 minutos. Não encaminhe.";
+async function tela(to: string, url: string, titulo = "") {
+  const text = (titulo ? titulo + "\n\n" : "") +
+    "Confira a categoria e a etapa na *tela temporária*. Link pessoal válido por 15 minutos. Para continuar no WhatsApp, digite *resumo* ou envie um áudio.";
   try {
     await sendWhatsAppMessage({
       to,
@@ -253,7 +273,7 @@ async function resumoWhatsApp(to: string, r: Revisao, aviso = "") {
     bloco +
       "\n\nPara ver os produtos, digite *itens*. Para mudar algo, envie um áudio ou toque em *Corrigir*.",
     [
-      botao(r, "ok", r.lote ? "Rever pagamento" : "Confirmar tudo"),
+      botao(r, "ok", r.lote ? "Rever pagamento" : r.itens.length === 1 ? "Confirmar" : "Confirmar tudo"),
       botao(r, "corrigir", "Corrigir"),
       botao(r, "site", "Tela temporária"),
     ],

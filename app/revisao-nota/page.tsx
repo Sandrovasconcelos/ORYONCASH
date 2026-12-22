@@ -258,6 +258,25 @@ export default function Revisar() {
         )}
       </header>
       <fieldset disabled={enviando} className={css.corpo}>
+        {atual.itens.length === 1 ? (
+          <section className={css.unico}>
+            <strong><Icone nome={atual.itens[0].descricao} base={atual.etapas[atual.itens[0].etapa - 1]?.nome} />{atual.itens[0].descricao}</strong>
+            <label>Categoria
+              <select value={atual.itens[0].categoria} onChange={e => salvar([...historico, [{ itens: [1], categoria: Number(e.target.value) }]])}>
+                <option disabled value={0}>Escolha a categoria</option>
+                {atual.categorias.map((c, i) => <option key={i} value={i+1}>{legivel(c.nome)}</option>)}
+              </select>
+            </label>
+            {atual.categorias[atual.itens[0].categoria - 1]?.usa_etapa !== false && (
+              <label>Etapa
+                <select value={atual.itens[0].etapa} onChange={e => salvar([...historico, [{ itens: [1], etapa: Number(e.target.value) }]])}>
+                  <option disabled value={0}>Escolha a etapa</option>
+                  {atual.etapas.map((e, i) => <option key={i} value={i+1}>{legivel(e.nome)}</option>)}
+                </select>
+              </label>
+            )}
+          </section>
+        ) : <>
         <nav aria-label="Modo de revisão">
           {["Inteligente", "Expresso", "Detalhado"].map((m) => (
             <button
@@ -385,6 +404,7 @@ export default function Revisar() {
         ) : (
           <div className={css.grupo}>{ids.map(produto)}</div>
         )}
+        </>}
       </fieldset>
       <footer className={css.rodape}>
         {falha && <p role="alert">{falha}</p>}
@@ -480,8 +500,8 @@ export default function Revisar() {
               </button>
               <button
                 className={css.primario}
-                disabled={!historico.length || enviando}
-                onClick={concluir}
+                disabled={!!falta && (!historico.length || atual.itens.length === 1) || enviando}
+                onClick={() => concluir()}
               >
                 <Send size={17} />
                 {enviando ? "Enviando…" : "Enviar para o WhatsApp"}

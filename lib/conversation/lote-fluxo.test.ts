@@ -11,6 +11,7 @@ import { listObrasAtivas } from "./queries";
 
 vi.mock("@/lib/gemini/chamarGemini",()=>({chamarGemini:async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({mudancas:[{itens:[1,2,3],categoria:1,etapa:1}]})}]}}]})}));
 vi.mock("@/lib/whatsapp/session",()=>({saveSession:vi.fn(),resetSession:vi.fn()}));
+vi.mock("@/lib/whatsapp/graph",()=>({sendWhatsAppMessage:vi.fn()}));
 vi.mock("@/lib/whatsapp/messages",()=>({sendText:vi.fn(),sendButtons:vi.fn()}));
 vi.mock("./menu",()=>({sendMenuPrincipal:vi.fn()}));
 vi.mock("@/lib/atividades",()=>({getNomePorTelefone:async()=>"Pessoa de teste"}));

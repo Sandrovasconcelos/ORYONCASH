@@ -84,9 +84,12 @@ beforeEach(async () => {
   r = s.dados_coletados.revisao as Revisao;
 });
 describe("revisão em grupo", () => {
-  it("classifica 108 itens em uma chamada e mantém os centavos", () => {
+  it("classifica 108 itens em uma chamada e mantém os centavos", async () => {
     expect(chamarGemini).toHaveBeenCalledTimes(1);
     expect(grupos(r)[0]).toMatchObject({ centavos: 10908 });
+    expect(sendButtons).not.toHaveBeenCalled();
+    expect(vi.mocked(sendWhatsAppMessage).mock.calls[0][0]).toMatchObject({ interactive: { type: "cta_url" } });
+    await responder(s, { ...msg, text: "resumo" });
     expect(sendButtons).toHaveBeenCalledTimes(1);
     expect(vi.mocked(sendButtons).mock.calls[0][2][0].title).toBe(
       "Confirmar tudo",
@@ -138,6 +141,7 @@ describe("revisão em grupo", () => {
     expect(chamarGemini).toHaveBeenCalledTimes(1);
   });
   it("abre Flow e valida resposta nativa vinculada à versão", async () => {
+    vi.mocked(sendWhatsAppMessage).mockClear();
     vi.stubEnv("WHATSAPP_REVISAO_FLOW_ID", "123");
     await responder(s, { ...msg, text: "formulário" });
     expect(sendWhatsAppMessage).toHaveBeenCalledOnce();
@@ -293,13 +297,12 @@ describe("114 itens, 9 grupos pendentes", () => {
     try {
       ia([]);
       vi.mocked(sendWhatsAppMessage)
-        .mockResolvedValueOnce({})
         .mockRejectedValueOnce(Error("CTA indisponível"));
       await iniciar("teste", {}, "o", "Loja", 109.08, itens);
       const salvo = vi.mocked(saveSession).mock.calls[0][2]!.revisao as Revisao;
       const link = vi.mocked(sendText).mock.calls.at(-1)![1].split("#").at(-1)!;
       expect(vi.mocked(sendWhatsAppMessage).mock.calls[0][0]).toMatchObject({
-        interactive: { type: "flow" },
+        interactive: { type: "cta_url" },
       });
       expect(hash(link)).toBe(salvo.acesso);
       expect(salvo.itens).toHaveLength(108);
@@ -439,4 +442,28 @@ describe("114 itens, 9 grupos pendentes", () => {
     );
     expect(chamarGemini).not.toHaveBeenCalled();
   });
+});
+
+it("mantém categoria e etapa do rascunho único, mesmo completo, com link e confirmação separada", async () => {
+  vi.clearAllMocks();
+  const dados = { revisaoUnica:true, descricao:"Joelho PVC", categoriaId:"c", etapaId:"f", valor:42 };
+  await iniciar("teste",dados,"o","Fornecedor",42,[{descricao:dados.descricao,valorTotal:42}]);
+  const salvo = vi.mocked(saveSession).mock.calls[0][2]!;
+  expect(salvo).toMatchObject(dados);
+  expect(chamarGemini).not.toHaveBeenCalled();
+  expect(sendButtons).not.toHaveBeenCalled();
+  const rev = salvo.revisao as Revisao;
+  expect(rev.itens[0]).toMatchObject({ categoria:1, etapa:2, valorTotal:42 });
+  const payload = JSON.parse(JSON.stringify(vi.mocked(sendWhatsAppMessage).mock.calls[0][0]));
+  expect(hash(new URL(payload.interactive.action.parameters.url).hash.slice(1))).toBe(rev.acesso);
+  const unica = { ...s, dados_coletados:salvo };
+  db.maybeSingle.mockResolvedValue({data:unica});
+  const req = (mudancas?: unknown) => new Request("https://localhost/api/revisao-nota", {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({chave:new URL(payload.interactive.action.parameters.url).hash.slice(1),mudancas}),
+  });
+  const tela = await (await POST(req())).json();
+  expect(tela.itens[0].descricao).toBe(dados.descricao);
+  expect((await POST(req([{itens:[1],categoria:1,etapa:1}]))).ok).toBe(true);
+  expect(vi.mocked(substituir).mock.calls[0][1]).toBe(ESTADO);
+  expect(vi.mocked(sendButtons).mock.calls.at(-1)![2][0].title).toBe("Confirmar");
 });

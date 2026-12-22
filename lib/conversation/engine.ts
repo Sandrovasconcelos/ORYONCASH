@@ -84,7 +84,6 @@ import {
   deleteDespesaPorId,
   listDespesasRecentes,
   listMateriais,
-  listMateriaisSemelhantes,
   findMaterialById,
   deleteObraPorId,
   deleteMaterialPorId,
@@ -131,6 +130,7 @@ type ItemNotaClassificado = InvoiceItem & {
 };
 
 type Dados = {
+  revisaoUnica?: boolean;
   revisaoConfirmada?: boolean;
   contaRevisada?: string;
   valor?: number;
@@ -272,30 +272,6 @@ async function resolverDespesaDaMensagem(
   return { despesa: null, jaRespondeu: false };
 }
 
-const MODELOS_MATERIAL: Record<string, string> = {
-  cabo25: "Cabo eletrico 2,5mm",
-  cabo40: "Cabo eletrico 4mm",
-  cabo60: "Cabo eletrico 6mm",
-  canoAgua50: "Cano PVC agua fria 50mm",
-  canoEsgoto100: "Cano PVC esgoto 100mm",
-  canoEsgoto75: "Cano PVC esgoto 75mm",
-};
-
-function modelosPorTexto(texto: string) {
-  const normalizado = texto
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-
-  if (normalizado.includes("cabo")) {
-    return ["cabo25", "cabo40", "cabo60"];
-  }
-  if (normalizado.includes("cano") || normalizado.includes("tubo")) {
-    return ["canoAgua50", "canoEsgoto100", "canoEsgoto75"];
-  }
-  return [];
-}
-
 function isMenuReply(replyId: string | null): boolean {
   return Boolean(
     replyId && (Object.values(MENU_IDS) as string[]).includes(replyId)
@@ -316,12 +292,27 @@ export async function handleIncomingMessage(message: IncomingMessage) {
     const dados = session.dados_coletados as Dados;
     delete session.dados_coletados.revisao;
     if (session.dados_coletados.lote) return concluirRevisaoLote(from, session, r);
-    if (r === "manual") return perguntarClassificacaoItemAtual(from, dados);
+    if (r === "manual") {
+      if (!dados.revisaoUnica) return perguntarClassificacaoItemAtual(from, dados);
+      await saveSession(from, ESTADOS.DESPESA_CATEGORIA, dados);
+      return sendListCategorias(from);
+    }
     const obra = r.obras[r.obra - 1];
     dados.obraId = obra.id;
     dados.obraNome = obra.nome;
     dados.revisaoConfirmada = true;
     dados.contaRevisada = r.contas[r.conta - 1]?.id;
+    if (dados.revisaoUnica) {
+      const linha = r.itens[0];
+      const categoria = r.categorias[linha.categoria - 1];
+      const etapa = r.etapas[linha.etapa - 1];
+      const final = { ...dados, categoriaId: categoria.id, categoriaNome: categoria.nome,
+        etapaId: etapa?.id, etapaNome: etapa?.nome };
+      // Se houver falha na gravação, manter a confirmação disponível.
+      await saveSession(from, ESTADOS.DESPESA_CONFIRMACAO, final);
+      return handleDespesaConfirmacao(from, { ...message, replyId: "confirm:sim" },
+        { ...session, dados_coletados: final });
+    }
     dados.notaItensClassificados = dados.notaItens!.map((item, p) => {
       const linha = r.itens[p];
       const categoria = r.categorias[linha.categoria - 1];
@@ -338,7 +329,9 @@ export async function handleIncomingMessage(message: IncomingMessage) {
 
   // "Ver mais" / "Anterior" de uma lista do WhatsApp: so mostra outra pagina, sem mexer no fluxo.
   const pagina = message.replyId?.match(/^pg:([^:]+):(\d+)$/);
-  if (pagina) {
+  const preso = session.estado_atual === ESTADOS.DESPESA_MATERIAL ||
+    session.estado_atual === ESTADOS.DESPESA_MATERIAL_NOVO;
+  if (pagina && !preso) {
     const ok = await mostrarPaginaDaLista(from, pagina[1], Number(pagina[2]));
     if (!ok) await sendText(from, "Essa lista expirou. Digite o número ou o nome da opção, ou *menu* pra recomeçar.");
     return;
@@ -450,9 +443,10 @@ export async function handleIncomingMessage(message: IncomingMessage) {
     case ESTADOS.DESPESA_ETAPA:
       return handleDespesaEtapa(from, message, session);
     case ESTADOS.DESPESA_MATERIAL:
-      return handleDespesaMaterial(from, message, session);
-    case ESTADOS.DESPESA_MATERIAL_NOVO:
-      return handleDespesaMaterialNovo(from, message, session);
+    case ESTADOS.DESPESA_MATERIAL_NOVO: {
+      const d = session.dados_coletados as Dados;
+      return continuarAposEtapa(from, { ...d, descricao: d.descricao || d.materialNomePendente, materialNomePendente: undefined });
+    }
     case ESTADOS.DESPESA_DESCRICAO_PROMPT:
       return handleDespesaDescricaoPrompt(from, message, session);
     case ESTADOS.DESPESA_DESCRICAO_TEXTO:
@@ -781,6 +775,7 @@ async function handleDespesaObra(
     obraId: obra.id,
     obraNome: obra.nome,
   };
+  if (!ehTelegram(from) && !notaResumida(dados) && await revisarUnica(from, dados)) return;
   await saveSession(from, ESTADOS.DESPESA_CATEGORIA, dados);
   if (!ehTelegram(from) && notaResumida(dados)) return oferecerReleitura(from);
   await sendListCategorias(from);
@@ -840,8 +835,12 @@ async function handleDespesaCategoria(
     const cmd = (message.replyId ?? message.text ?? "").trim().toLowerCase();
     const pedido = cmd.match(/^(?:pdf:)?reler(?:\s+(\d{1,5}))?$/);
     if (pedido) return relerNota(from, session, pedido[1] ? Number(pedido[1]) : undefined);
-    if (cmd === "pdf:unico" || cmd === "item único") return sendListCategorias(from);
+    if (cmd === "pdf:unico" || cmd === "item único") {
+      if (await revisarUnica(from, original)) return;
+      return sendListCategorias(from);
+    }
   }
+  if (!ehTelegram(from) && !original.revisaoUnica && !notaResumida(original) && await revisarUnica(from, original)) return;
   const categoriaId = idSemPrefixo(message.replyId, "categoria:");
   const categoria = categoriaId
     ? await findCategoriaById(categoriaId)
@@ -890,169 +889,18 @@ async function handleDespesaEtapa(
   await continuarAposEtapa(from, dados);
 }
 
+async function revisarUnica(from: string, dados: Dados) {
+  if (ehTelegram(from) || !dados.obraId || !dados.valor || dados.revisaoUnica) return false;
+  const total = Math.round((dados.valor - (dados.comprovante?.valorDesconto ?? 0)) * 100) / 100;
+  return iniciar(from, { ...dados, revisaoUnica: true }, dados.obraId,
+    dados.fornecedorNome || "Revisar lançamento", total,
+    [{ descricao: dados.descricao?.trim() || dados.fornecedorNome || "Despesa", valorTotal: dados.valor }]);
+}
+
 async function continuarAposEtapa(from: string, dados: Dados) {
-  // Categoria "Material" sempre exige selecionar/cadastrar um material,
-  // mesmo quando a descricao ja veio preenchida por IA (audio/comprovante) -
-  // senao o lancamento fica sem material_id (aparece "-" no dashboard).
-  if (dados.categoriaNome?.toLowerCase() === "material" && !dados.materialId) {
-    await saveSession(from, ESTADOS.DESPESA_MATERIAL, dados);
-    await sendListMateriaisParaDespesa(from);
-    return;
-  }
-
-  // Se a descricao ja veio preenchida (extraida por IA de audio/comprovante),
-  // deixa o usuario manter ou editar em vez de travar no texto automatico.
-  if (dados.descricao) {
-    await perguntarSeMantemOuEditaDescricao(from, dados, dados.descricao);
-    return;
-  }
-
-  await saveSession(from, ESTADOS.DESPESA_DESCRICAO_PROMPT, dados);
-  await sendButtons(from, "💸 Deseja adicionar uma descrição para esta despesa?", [
-    { id: "desc:add", title: "Adicionar" },
-    { id: "desc:skip", title: "Pular" },
-  ]);
-}
-
-async function perguntarSeMantemOuEditaDescricao(
-  from: string,
-  dados: Dados,
-  descricaoAtual: string
-) {
-  await saveSession(from, ESTADOS.DESPESA_DESCRICAO_PROMPT, dados);
-  await sendButtons(
-    from,
-    `💸 Descrição atual: "${descricaoAtual}". Quer manter ou editar?`,
-    [
-      { id: "desc:manter", title: "Manter" },
-      { id: "desc:add", title: "Editar" },
-    ]
-  );
-}
-
-async function finalizarSelecaoMaterial(
-  from: string,
-  dados: Dados,
-  material: { id: string; nome: string }
-) {
-  const descricaoOriginal = dados.descricao;
-  const novosDados: Dados = {
-    ...dados,
-    materialId: material.id,
-    descricao: descricaoOriginal ?? material.nome,
-    materialNomePendente: undefined,
-  };
-
-  if (descricaoOriginal) {
-    await perguntarSeMantemOuEditaDescricao(from, novosDados, descricaoOriginal);
-    return;
-  }
-
-  await saveSession(from, ESTADOS.DESPESA_CONFIRMACAO, novosDados);
-  await enviarConfirmacao(from, novosDados);
-}
-
-async function handleDespesaMaterial(
-  from: string,
-  message: IncomingMessage,
-  session: Session
-) {
-  const dados = session.dados_coletados as Dados;
-
-  if (message.replyId === "material:novo_confirm" && dados.materialNomePendente) {
-    const material = await findOrCreateMaterial(
-      dados.materialNomePendente,
-      dados.categoriaId!
-    );
-    await finalizarSelecaoMaterial(from, dados, material);
-    return;
-  }
-
-  const modeloId = idSemPrefixo(message.replyId, "material:modelo:");
-  if (modeloId && MODELOS_MATERIAL[modeloId]) {
-    const material = await findOrCreateMaterial(
-      MODELOS_MATERIAL[modeloId],
-      dados.categoriaId!
-    );
-    await finalizarSelecaoMaterial(from, dados, material);
-    return;
-  }
-
-  if (message.replyId === "material:novo" || message.text?.trim().toLowerCase() === "novo") {
-    await saveSession(from, ESTADOS.DESPESA_MATERIAL_NOVO, dados);
-    await sendText(
-      from,
-      "📦 Qual o material? Seja específico (ex: Cano PVC água fria 50mm, Cano PVC esgoto 100mm, Cabo elétrico 2,5mm, Cimento CP-II 50kg):"
-    );
-    return;
-  }
-
-  const materialId = idSemPrefixo(message.replyId, "material:");
-  const material = materialId
-    ? await findMaterialById(materialId)
-    : message.text
-      ? await findMaterialPorTexto(message.text)
-      : null;
-  if (!material) {
-    await sendListMateriaisParaDespesa(from);
-    return;
-  }
-
-  await finalizarSelecaoMaterial(from, dados, material);
-}
-
-async function handleDespesaMaterialNovo(
-  from: string,
-  message: IncomingMessage,
-  session: Session
-) {
-  if (!message.text) {
-    await sendText(from, "📦 Digite o nome do material.");
-    return;
-  }
-
-  const dados = session.dados_coletados as Dados;
-  const nome = message.text.trim();
-  const sugestoes = await listMateriaisSemelhantes(nome, 2);
-
-  if (sugestoes.length > 0) {
-    await saveSession(from, ESTADOS.DESPESA_MATERIAL, {
-      ...dados,
-      materialNomePendente: nome,
-    });
-    await sendButtons(
-      from,
-      `📦 Encontrei material parecido com "${nome}". Quer usar um existente ou cadastrar esse novo?`,
-      [
-        ...sugestoes.map((m) => ({ id: `material:${m.id}`, title: m.nome.slice(0, 20) })),
-        { id: "material:novo_confirm", title: "Cadastrar novo" },
-      ]
-    );
-    return;
-  }
-
-  const modelos = modelosPorTexto(nome);
-  if (modelos.length > 0) {
-    await saveSession(from, ESTADOS.DESPESA_MATERIAL, {
-      ...dados,
-      materialNomePendente: nome,
-    });
-    await sendButtons(
-      from,
-      `👉 Escolha um tipo comum para "${nome}" ou cadastre exatamente como voce digitou.`,
-      [
-        ...modelos.slice(0, 2).map((id) => ({
-          id: `material:modelo:${id}`,
-          title: MODELOS_MATERIAL[id].slice(0, 20),
-        })),
-        { id: "material:novo_confirm", title: "Cadastrar texto" },
-      ]
-    );
-    return;
-  }
-
-  const material = await findOrCreateMaterial(nome, dados.categoriaId!);
-  await finalizarSelecaoMaterial(from, dados, material);
+  if (await revisarUnica(from, dados)) return;
+  await saveSession(from, ESTADOS.DESPESA_CONFIRMACAO, dados);
+  await enviarConfirmacao(from, dados);
 }
 
 async function handleDespesaDescricaoPrompt(
@@ -1132,6 +980,7 @@ async function enviarConfirmacao(from: string, dados: Dados) {
 
   await sendButtons(from, texto, [
     { id: "confirm:sim", title: "Confirmar" },
+    { id: "desc:add", title: "Editar descrição" },
     { id: "confirm:nao", title: "Cancelar" },
   ]);
 }
@@ -1141,10 +990,22 @@ async function handleDespesaConfirmacao(
   message: IncomingMessage,
   session: Session
 ) {
+  if (message.replyId === "desc:add") return handleDespesaDescricaoPrompt(from, message, session);
   if (message.replyId === "confirm:sim") {
     const dados = session.dados_coletados as Dados;
     const autorNome = await getNomePorTelefone(from);
+    const nome = dados.descricao?.trim();
+    if (!dados.materialId && dados.categoriaNome?.toLowerCase() === "material" &&
+        dados.categoriaId && nome && !pareceResumo(nome) && !/[%_]/.test(nome) &&
+        dados.comprovante?.tipoDocumento !== "comprovante_pagamento") {
+      try {
+        dados.materialId = (await findOrCreateMaterial(nome, dados.categoriaId))?.id;
+      } catch {
+        console.warn("Material não vinculado. Mantendo a descrição original.");
+      }
+    }
     const despesa = await createDespesa({
+      contaBancariaId: dados.contaRevisada,
       obraId: dados.obraId!,
       categoriaId: dados.categoriaId!,
       etapaId: dados.etapaId ?? null,
@@ -1851,6 +1712,11 @@ async function iniciarDespesaUnicaExtraida(
   dados.obraNome = obra.nome;
 
   const categoria = pistas.categoria ? await findCategoriaPorPista(pistas.categoria) : null;
+  if (!ehTelegram(from)) {
+    const sugestao = pistas.etapa && categoria?.usa_etapa !== false ? await findEtapaPorPista(obra.id, pistas.etapa) : null;
+    if (await revisarUnica(from, { ...dados, categoriaId: categoria?.id, categoriaNome: categoria?.nome,
+      etapaId: sugestao?.id, etapaNome: sugestao?.nome })) return;
+  }
   if (!categoria) {
     await saveSession(from, ESTADOS.DESPESA_CATEGORIA, dados);
     await sendListCategorias(from, `${resumo}\n🏗️ *Obra:* ${obra.nome}`);
