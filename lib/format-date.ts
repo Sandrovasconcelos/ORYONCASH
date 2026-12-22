@@ -24,3 +24,17 @@ export function formatDataBrasil(iso: string) {
     timeZone: TIME_ZONE_BRASIL,
   });
 }
+
+const relogioBrasil = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: TIME_ZONE_BRASIL,
+  hourCycle: "h23",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+export function formatRegistroBrasil(iso?: string | null) {
+  if (!iso || !/[T ]\d{2}:\d{2}/.test(iso) || !Number.isFinite(Date.parse(iso))) {
+    return null;
+  }
+  return `${formatDataBrasil(iso)} às ${relogioBrasil.format(new Date(iso))}`;
+}

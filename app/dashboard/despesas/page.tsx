@@ -9,7 +9,8 @@ import { deleteDespesaAction } from "../actions";
 import { ObraTopo } from "../obra-topo";
 import { SituacaoBanco } from "../situacao";
 import { consultarSituacoes } from "@/lib/dashboard/painel-financeiro";
-import { CalendarDays, CreditCard, FileText, Download, Search, SlidersHorizontal, ReceiptText } from "lucide-react";
+import { formatRegistroBrasil } from "@/lib/format-date";
+import { Clock, CalendarDays, CreditCard, FileText, Download, Search, SlidersHorizontal, ReceiptText } from "lucide-react";
 
 import { FormularioEdicao } from "./formulario-edicao";
 import { FormularioNovo } from "./formulario-novo";
@@ -571,6 +572,7 @@ export default async function DespesasPage({
               const etapasDaDespesa = (etapas ?? []).filter(
                 (etapa) => etapa.obra_id === d.obra_id || etapa.obra_id === null
               );
+              const registro = formatRegistroBrasil(d.created_at);
               const grupoNota = grupoNotaPorDespesa.get(d.id);
               const notaCompleta = notasCompletas.get(d.id);
               const liquido = liquidos.get(d.id) ?? d.valor;
@@ -636,7 +638,7 @@ export default async function DespesasPage({
                     <PainelLancamento inicial={detalhe===d.id} dados={{
                       valor:formatBRL(liquido), fornecedor:fornecedorNome==="-"?"Sem fornecedor":fornecedorNome,
                       ajuste: ajuste && `Bruto ${formatBRL(d.valor)} · ${ajuste}`,
-                      descricao:d.descricao ?? "Sem descrição", data:formatDataBR(d.data), obra:obraNome,
+                      descricao:d.descricao ?? "Sem descrição", data:formatDataBR(d.data), registro, obra:obraNome,
                       conta:contaBancariaInfo.contas_bancarias?.nome ?? "Sem conta", categoria:categoriaNome, etapa:etapaNome, material:materialNome,
                       autor:(d.criado_por_nome || d.criado_por_telefone || "Dashboard")+" · "+rotuloOrigem(d.origem,d.criado_por_telefone),
                       situacao:situacoes?.get(d.id),
@@ -697,6 +699,12 @@ export default async function DespesasPage({
                       <span className="block text-xs text-gray-600">{[!params.obra && obraNome,contaBancariaInfo.contas_bancarias?.nome].filter(Boolean).join(" · ")}</span>
                       {d.quantidade!=null && <span className="text-xs">{valorInputBR(d.quantidade)} {d.valor_unitario!=null && "× "+formatBRL(d.valor_unitario)}</span>}
                       {grupoNota && <span className="ml-1 text-xs font-semibold" style={{color:grupoNota.cor}}>Item {grupoNota.indice}/{notaCompleta?.membros.length ?? grupoNota.total}</span>}
+                      {registro && (
+                        <span className="mt-1 flex items-center gap-1 text-xs text-gray-600">
+                          <Clock aria-hidden="true" size={14} className="shrink-0" />
+                          <span>Lançado em <time dateTime={d.created_at} className="tabular-nums">{registro}</time></span>
+                        </span>
+                      )}
                     </PainelLancamento>
                   </td>
                   <td className="oc-cat">{categoriaNome}<span className="block text-xs text-gray-600">{etapaNome!=="-" && etapaNome}</span></td>

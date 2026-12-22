@@ -2,7 +2,7 @@ import { FecharAoSalvar } from "./fechar-ao-salvar";
 import { DocumentoPopup } from "./documento-popup";
 import { formatBRL } from "@/lib/conversation/format";
 import { rotuloOrigem } from "@/lib/origem";
-import { formatDataHoraBrasil } from "@/lib/format-date";
+import { formatRegistroBrasil } from "@/lib/format-date";
 import {
   excluirComprovanteDespesaAction,
   reclassificarComprovanteDespesaAction,
@@ -342,7 +342,7 @@ export function FormularioEdicao(props: FormularioEdicaoProps) {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Dado rotulo="Criado por" valor={d.criado_por_nome || d.criado_por_telefone || "Dashboard"} />
         <Dado rotulo="Origem" valor={rotuloOrigem(d.origem, d.criado_por_telefone)} />
-        <Dado rotulo="Registrado em" valor={formatDataHoraBrasil(d.created_at)} />
+        <Dado rotulo="Lançado em" valor={formatRegistroBrasil(d.created_at) ?? "Horário indisponível"} />
       </div>
       {fornecedorDados && (fornecedorDados.cnpj || fornecedorDados.cpf || fornecedorDados.chave_pix || fornecedorDados.conta_banco) && (
         <section>

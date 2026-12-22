@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { X, Eye, Pencil, FileText, CreditCard, CalendarDays, Building2, Layers, Tag, User, Package } from "lucide-react";
+import { Clock, X, Eye, Pencil, FileText, CreditCard, CalendarDays, Building2, Layers, Tag, User, Package } from "lucide-react";
 import { FecharModalContext } from "../modal-context";
 import { DocumentoPopup } from "./documento-popup";
 import { SituacaoBanco } from "../situacao";
@@ -9,7 +9,7 @@ import type { Situacao } from "@/lib/dashboard/painel-financeiro";
 import { formatDataHoraBrasil } from "@/lib/format-date";
 
 type Dados = {
-  valor:string; fornecedor:string; descricao:string; data:string; obra:string;
+  valor:string; fornecedor:string; descricao:string; data:string; registro:string|null; obra:string;
   conta:string; categoria:string; etapa:string; material:string; autor:string;
   situacao?:Situacao;
   ajuste?:string;
@@ -42,7 +42,9 @@ export function PainelLancamento({dados, children, formulario, inicial=false}:{
   }
   const titulo = !dados ? "Novo lançamento" : edita ? "Editar lançamento" : "Detalhes do lançamento";
   const linhas = dados ? [
-    [CalendarDays,"Data",dados.data],[Building2,"Obra",dados.obra],[CreditCard,"Conta de saída",dados.conta],
+    [CalendarDays,"Data da despesa",dados.data],
+    [Clock,"Lançado em",dados.registro ?? "Horário indisponível"],
+    [Building2,"Obra",dados.obra],[CreditCard,"Conta de saída",dados.conta],
     [Tag,"Categoria",dados.categoria],[Layers,"Etapa",dados.etapa],[Package,"Material",dados.material],
     [User,"Registrado por",dados.autor],
   ] as const : [];
