@@ -7,7 +7,7 @@ import {
   type IncomingMessage,
 } from "@/lib/whatsapp/parse";
 import { saveSession, type Session } from "@/lib/whatsapp/session";
-import { sendButtons, sendText } from "@/lib/whatsapp/messages";
+import { sendButtons } from "@/lib/whatsapp/messages";
 import { chamarGemini } from "@/lib/gemini/chamarGemini";
 import { POST } from "@/app/api/revisao-nota/route";
 import { sendWhatsAppMessage } from "@/lib/whatsapp/graph";
@@ -202,6 +202,74 @@ describe("revisão em grupo", () => {
     vi.mocked(chamarGemini).mockRejectedValueOnce(Error());
     await responder(s, { ...msg, text: "troque os três últimos" });
     expect(substituir).not.toHaveBeenCalled();
-    expect(sendText).toHaveBeenCalled();
+    expect(vi.mocked(sendButtons).mock.calls.at(-1)?.[1]).toContain(
+      "Mantive os itens",
+    );
   });
+});
+
+it("retoma uma nota antiga sem reenviar o PDF e agrupa quando a IA está indisponível", async () => {
+  delete r.triagem;
+  r.itens = Array.from({ length: 114 }, (_, p) => ({
+    ...r.itens[0],
+    descricao: p < 100 ? "FITA ISOLANTE 10M" : "ARAME RECOZIDO " + p,
+    categoria: 0,
+    etapa: 0,
+  }));
+  r.titulo =
+    "Loja\n\n📉 *Desconto identificado:* valor de tabela de cada item.";
+  r.total = 110;
+  vi.mocked(chamarGemini).mockRejectedValueOnce(new Error("429"));
+  await responder(s, { ...msg, text: "resumo" });
+  const [, estado, dados] = vi.mocked(substituir).mock.calls[0];
+  const novo = dados.revisao as Revisao;
+  expect(estado).toBe(ESTADO);
+  expect(grupos(novo).map((x) => x.itens.length)).toEqual([100, 14]);
+  const [, body, botoes] = vi.mocked(sendButtons).mock.calls.at(-1)!;
+  expect(body).toContain("100 de 114");
+  expect(body).toContain("ARAME RECOZIDO");
+  expect(body).not.toMatch(/tabela|Sem categoria|G1/);
+  expect(botoes[0].title).toBe("Revisar agora");
+  expect(body.length).toBeLessThan(1024);
+  expect(botoes.some((b) => b.title === "Confirmar tudo")).toBe(false);
+  await responder(
+    { ...s, dados_coletados: dados },
+    { ...msg, replyId: botoes[0].id },
+  );
+  expect(sendWhatsAppMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      interactive: expect.objectContaining({ type: "list" }),
+    }),
+  );
+  await responder(
+    { ...s, dados_coletados: dados },
+    { ...msg, replyId: botoes[0].id + "-2" },
+  );
+  const fim = vi.mocked(substituir).mock.calls.at(-1)![2].revisao as Revisao;
+  expect(fim.itens[113].etapa).toBe(2);
+  expect(fim.itens[0].etapa).toBe(1);
+  expect(vi.mocked(sendButtons).mock.calls.at(-1)![2][0].title).toBe(
+    "Confirmar tudo",
+  );
+});
+it("preserva as sugestões válidas quando há um índice inválido ou duplicado", async () => {
+  ia([
+    { itens: [1, 2, 999], categoria: 1, etapa: 1 },
+    { itens: [2, 3], categoria: 1, etapa: 2 },
+  ]);
+  await iniciar("teste", {}, "o", "Nota", 3.03, itens.slice(0, 3));
+  const novo = vi.mocked(saveSession).mock.calls.at(-1)![2]!.revisao as Revisao;
+  expect(novo.itens.map((i) => i.etapa)).toEqual([1, 0, 2]);
+});
+it("lista no máximo dez opções mesmo com navegação e pulo", async () => {
+  r.itens.forEach((i) => (i.etapa = 0));
+  r.etapas = Array.from({ length: 34 }, (_, p) => ({
+    id: String(p),
+    nome: "Etapa " + p,
+  }));
+  await responder(s, { ...msg, replyId: "rev:" + r.versao + ":guia-0-1" });
+  const payload = vi.mocked(sendWhatsAppMessage).mock.calls.at(-1)![0] as {
+    interactive: { action: { sections: { rows: unknown[] }[] } };
+  };
+  expect(payload.interactive.action.sections[0].rows.length).toBe(10);
 });

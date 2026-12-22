@@ -20,6 +20,8 @@ export type Revisao = {
   lote: boolean;
   acesso?: string;
   ate?: number;
+  triagem?: boolean;
+  parcial?: boolean;
 };
 export type Mudanca = { itens: number[]; categoria?: number; etapa?: number };
 export type Plano = { mudancas: Mudanca[]; obra?: number; conta?: number };
@@ -41,8 +43,25 @@ export function grupos(r: Revisao) {
     const nome =
       (c?.nome ?? "Sem categoria") +
       (c?.usa_etapa === false ? "" : " / " + (e?.nome ?? "Sem etapa"));
-    const k = [i.categoria, i.etapa].join("/");
-    const g = mapa.get(k) ?? { nome, itens: [] as number[], centavos: 0 };
+    const familia = pendente(r, i)
+      ? (i.descricao
+          .trim()
+          .toUpperCase()
+          .match(
+            /^(ADITIVO PLASTIFICANTE|ARAME RECOZIDO|PREGO|ROLDANA POCO|DISCO DIAM|LUVA ALGODAO)\b/,
+          )?.[1] ?? i.descricao.trim().toUpperCase())
+      : "";
+    const k = JSON.stringify([
+      i.categoria,
+      i.etapa,
+      familia,
+      familia ? i.nota : 0,
+    ]);
+    const g = mapa.get(k) ?? {
+      nome: familia || nome,
+      itens: [] as number[],
+      centavos: 0,
+    };
     g.itens.push(p + 1);
     g.centavos += Math.round(i.valorTotal * 100);
     mapa.set(k, g);
