@@ -129,6 +129,9 @@ export default function Revisar() {
     etapa(0);
   };
   function alternar(a: number[]) {
+    // Uma nova seleção parte da classificação atual, nunca de uma edição pendente.
+    categoria(0);
+    etapa(0);
     selecionar(
       a.every((p) => sel.includes(p))
         ? sel.filter((p) => !a.includes(p))
@@ -180,13 +183,23 @@ export default function Revisar() {
       linhas: g.itens.filter((n) => visiveis.has(n)),
     }))
     .filter((g) => g.linhas.length);
-  const semEtapa = cat
-    ? atual.categorias[cat - 1]?.usa_etapa === false
+  const comum = (campo: "categoria" | "etapa") => {
+    const valores = new Set(sel.map((n) => atual.itens[n - 1][campo]));
+    return valores.size > 1 ? null : (valores.values().next().value ?? 0);
+  };
+  const categoriaAtual = comum("categoria");
+  const etapaAtual = comum("etapa");
+  const categoriaExibida = cat || categoriaAtual || 0;
+  const etapaExibida = et || etapaAtual || 0;
+  const semEtapa = categoriaExibida
+    ? atual.categorias[categoriaExibida - 1]?.usa_etapa === false
     : sel.every(
         (n) =>
           atual.categorias[atual.itens[n - 1].categoria - 1]?.usa_etapa ===
           false,
       );
+  const novaCategoria = cat && cat !== categoriaAtual ? cat : undefined;
+  const novaEtapa = !semEtapa && et && et !== etapaAtual ? et : undefined;
   function produto(n: number) {
     const i = atual.itens[n - 1],
       categoria = atual.categorias[i.categoria - 1],
@@ -388,34 +401,42 @@ export default function Revisar() {
             <div className={css.campos}>
               <select
                 aria-label="Categoria"
-                value={cat}
+                value={categoriaExibida}
                 onChange={(e) => {
                   categoria(+e.target.value);
                   if (
-                    atual.categorias[+e.target.value - 1]?.usa_etapa ===
-                      false ||
-                    !+e.target.value
+                    atual.categorias[+e.target.value - 1]?.usa_etapa === false
                   )
                     etapa(0);
                 }}
               >
-                <option value="0">Categoria</option>
+                {!categoriaAtual && (
+                  <option value="0">
+                    {categoriaAtual === null
+                      ? "Categorias variadas"
+                      : "Categoria"}
+                  </option>
+                )}
                 {atual.categorias.map((c, p) => (
                   <option key={p} value={p + 1}>
-                    {c.nome}
+                    {legivel(c.nome)}
                   </option>
                 ))}
               </select>
               {!semEtapa && (
                 <select
                   aria-label="Etapa"
-                  value={et}
+                  value={etapaExibida}
                   onChange={(e) => etapa(+e.target.value)}
                 >
-                  <option value="0">Etapa</option>
+                  {!etapaAtual && (
+                    <option value="0">
+                      {etapaAtual === null ? "Etapas variadas" : "Etapa"}
+                    </option>
+                  )}
                   {atual.etapas.map((e, p) => (
                     <option key={p} value={p + 1}>
-                      {e.nome}
+                      {legivel(e.nome)}
                     </option>
                   ))}
                 </select>
@@ -423,15 +444,15 @@ export default function Revisar() {
             </div>
             <button
               className={css.primario}
-              disabled={!cat && !et}
+              disabled={!novaCategoria && !novaEtapa}
               onClick={() => {
                 salvar([
                   ...historico,
                   [
                     {
                       itens: sel,
-                      categoria: cat || undefined,
-                      etapa: semEtapa ? undefined : et || undefined,
+                      categoria: novaCategoria,
+                      etapa: novaEtapa,
                     },
                   ],
                 ]);

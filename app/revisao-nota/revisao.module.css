@@ -353,3 +353,8 @@
     padding: 6px;
   }
 }
+@media (max-width: 560px) and (min-height: 550px) {
+  .campos {
+    flex-direction: column;
+  }
+}
