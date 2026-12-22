@@ -50,6 +50,7 @@ export type InvoiceData = {
 };
 
 const PROMPT = `Você recebeu a imagem/PDF de um documento financeiro de uma obra.
+Para notas com produtos, leia TODAS as páginas. Retorne uma linha por produto impresso, inclusive repetidos. Nunca resuma em "materiais diversos" nem use subtotais como produtos.
 
 Classifique primeiro o documento:
 - "documento_cobranca": nota fiscal, DANFE, fatura, boleto, conta de luz/água,
@@ -189,14 +190,14 @@ const RESPONSE_SCHEMA = {
 export async function extractInvoiceData(
   fileBuffer: Buffer,
   mimeType: string,
-  opcoes: { orcamentoMs?: number } = {}
+  opcoes: { orcamentoMs?: number; reler?: boolean } = {}
 ): Promise<InvoiceData | null> {
   const res = await chamarGemini(
     {
       contents: [
         {
           parts: [
-            { text: PROMPT },
+            { text: opcoes.reler ? PROMPT + "\nReleitura detalhada obrigatória. Percorra as tabelas página por página na ordem original. Confira a soma bruta, descontos, frete e total líquido. Nunca invente itens para fechar o total." : PROMPT },
             { inline_data: { mime_type: mimeType, data: fileBuffer.toString("base64") } },
           ],
         },

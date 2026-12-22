@@ -1,3 +1,5 @@
+import { conferirNota, pareceResumo } from "@/lib/gemini/releitura";
+import { createAdminClient } from "@/lib/supabase/admin";
 import * as Sentry from "@sentry/nextjs";
 import { createHash } from "node:crypto";
 import { ehTelegram } from "@/lib/telegram/ids";
@@ -780,7 +782,52 @@ async function handleDespesaObra(
     obraNome: obra.nome,
   };
   await saveSession(from, ESTADOS.DESPESA_CATEGORIA, dados);
+  if (!ehTelegram(from) && notaResumida(dados)) return oferecerReleitura(from);
   await sendListCategorias(from);
+}
+
+function notaResumida(d: Dados) {
+  const c = d.comprovante;
+  return c?.tipoDocumento === "documento_cobranca" && c.mimeType === "application/pdf" &&
+    c.path && c.hash && pareceResumo(d.descricao);
+}
+
+async function oferecerReleitura(from: string) {
+  await sendButtons(from, "O PDF veio resumido em uma única despesa. Posso separar os produtos. Se souber a quantidade, digite *reler* seguido do número de itens.", [
+    { id: "pdf:reler", title: "Separar produtos" },
+    { id: "pdf:unico", title: "Manter item único" },
+  ]);
+}
+
+async function relerNota(from: string, session: Session, esperado?: number) {
+  const d = session.dados_coletados as Dados;
+  const c = d.comprovante;
+  const falha = "Não consegui conferir os itens e o total. Mantive o rascunho. Tente novamente com *reler* e a quantidade de itens.";
+  if (!c?.hash || !c.path || !d.obraId || !d.valor || !session.updated_at ||
+      (esperado !== undefined && esperado < 2)) return sendText(from, falha);
+  try {
+    const { data } = await createAdminClient().storage.from(c.bucket).download(c.path);
+    if (!data) return sendText(from, falha);
+    const pdf = Buffer.from(await data.arrayBuffer());
+    if (createHash("sha256").update(pdf).digest("hex") !== c.hash) return sendText(from, falha);
+    const nota = await extractInvoiceData(pdf, c.mimeType, { reler: true });
+    const total = Math.round((d.valor - (c.valorDesconto ?? 0)) * 100) / 100;
+    const resultado = conferirNota(nota, total, esperado);
+    if (!resultado) return sendText(from, falha);
+    const { itens, ajuste } = resultado;
+    const dados: Dados = {
+      ...d, valor: undefined, descricao: undefined, quantidade: undefined, valorUnitario: undefined,
+      notaItens: itens, notaValorTotal: total, notaItemIndiceAtual: 0, notaItensClassificados: [],
+      comprovante: { ...c, valorDesconto: ajuste?.diferenca, valorItensOriginal: ajuste?.valorItens },
+    };
+    const ok = await iniciar(from, dados, d.obraId, "🧾 " + (d.fornecedorNome ?? "Nota"),
+      total, itens, undefined, undefined, session);
+    if (!ok) await sendText(from, "Não consegui abrir a revisão. Confira a última mensagem da conversa antes de tentar novamente.");
+  } catch {
+    console.error("Falha na releitura de PDF do WhatsApp");
+    const atual = await getSession(from);
+    if (atual.updated_at === session.updated_at) await sendText(from, falha);
+  }
 }
 
 async function handleDespesaCategoria(
@@ -788,6 +835,13 @@ async function handleDespesaCategoria(
   message: IncomingMessage,
   session: Session
 ) {
+  const original = session.dados_coletados as Dados;
+  if (!ehTelegram(from) && notaResumida(original)) {
+    const cmd = (message.replyId ?? message.text ?? "").trim().toLowerCase();
+    const pedido = cmd.match(/^(?:pdf:)?reler(?:\s+(\d{1,5}))?$/);
+    if (pedido) return relerNota(from, session, pedido[1] ? Number(pedido[1]) : undefined);
+    if (cmd === "pdf:unico" || cmd === "item único") return sendListCategorias(from);
+  }
   const categoriaId = idSemPrefixo(message.replyId, "categoria:");
   const categoria = categoriaId
     ? await findCategoriaById(categoriaId)

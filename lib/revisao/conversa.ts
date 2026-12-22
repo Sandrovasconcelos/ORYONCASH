@@ -1,6 +1,7 @@
 import { sendWhatsAppMessage } from "@/lib/whatsapp/graph";
 import { randomUUID } from "node:crypto";
 import { sendButtons, sendText } from "@/lib/whatsapp/messages";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { saveSession, type Session } from "@/lib/whatsapp/session";
 import type { IncomingMessage } from "@/lib/whatsapp/parse";
 import { listarContasBancarias } from "@/lib/conciliacao/enviarExtrato";
@@ -46,6 +47,7 @@ export async function iniciar(
   itens: { descricao: string; valorTotal: number }[],
   primeira?: number,
   contaId?: string,
+  origem?: Session,
 ) {
   if (process.env.WHATSAPP_REVISAO === "0" || !itens.length) return false;
   const [obras, contas, categorias, lista] = await Promise.all([
@@ -78,7 +80,15 @@ export async function iniciar(
   };
   r = await classificar(r);
   const previa = prepararRevisao(r);
-  await saveSession(from, ESTADO, { ...dados, revisao: previa.revisao });
+  const novos = { ...dados, revisao: previa.revisao };
+  if (origem) {
+    // Uma leitura lenta não pode sobrescrever um cancelamento ou outra nota.
+    const { data } = await createAdminClient().from("whatsapp_sessions")
+      .update({ estado_atual: ESTADO, dados_coletados: novos, updated_at: new Date().toISOString() })
+      .eq("telefone", from).eq("estado_atual", origem.estado_atual)
+      .eq("updated_at", origem.updated_at!).select("telefone").maybeSingle().throwOnError();
+    if (!data) return false;
+  } else await saveSession(from, ESTADO, novos);
   await resumo(from, previa);
   return true;
 }
